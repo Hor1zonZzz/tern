@@ -17,7 +17,9 @@
 //! (NVIDIA on Wayland), so pages paint with cairo and WebGL is unavailable.
 //! For the same reason WebKit is kept off GBM ([`NO_GBM`]): it never hands
 //! this host GPU buffers, yet it opens an EGL display on GBM for them and
-//! aborts when that fails to initialize.
+//! aborts when that fails to initialize. View transitions are off
+//! ([`VIEW_TRANSITIONS`]): they composite whatever the policy says, so a
+//! page's `document.startViewTransition` is undefined.
 //!
 //! GTK pop-ups cannot show from an offscreen window, so tooltips are
 //! suppressed, a `<select>`'s pop-up list is drawn by the page itself
@@ -190,6 +192,11 @@ const ACCELERATION_NEVER: c_uint = 2;
 /// App Protection does), taking the app down with it. This host reads every
 /// frame from the offscreen window in shared memory, so GBM buys it nothing.
 const NO_GBM: &str = "WEBKIT_DMABUF_RENDERER_DISABLE_GBM";
+/// WebKit's features that animate between two states of a page, or between
+/// two pages (`@view-transition`), each switched on its own. Either makes
+/// WebKit composite despite [`ACCELERATION_NEVER`], and drawing the
+/// offscreen window without a GL context then crashes the app.
+const VIEW_TRANSITIONS: [&CStr; 2] = [c"ViewTransitions", c"CrossDocumentViewTransitions"];
 /// `WEBKIT_WEBSITE_DATA_ALL` of WebKitGTK 4.1's API.
 const DATA_ALL: c_uint = (1 << 15) - 1;
 /// `G_PRIORITY_DEFAULT_IDLE`.
@@ -441,6 +448,8 @@ pub struct Engine {
 	steps:    bool,
 	/// Its network proxy settings, when it has them.
 	proxy:    Option<(webkit::ProxyApi, GtkProxy)>,
+	/// Its [`VIEW_TRANSITIONS`], turned off on every page.
+	motion:   Option<webkit::Features>,
 }
 
 impl Engine {
@@ -509,6 +518,9 @@ impl Engine {
 			proxy: webkit::ProxyApi::load(lib)
 				.and_then(|settings| Ok((settings, GtkProxy::load(lib)?)))
 				.inspect_err(|why| tracing::debug!(error = %why, "WebKitGTK proxies no page"))
+				.ok(),
+			motion: webkit::Features::load(lib, &VIEW_TRANSITIONS)
+				.inspect_err(|why| tracing::debug!(error = %why, "WebKitGTK switches no feature"))
 				.ok(),
 		})
 	}
@@ -804,6 +816,9 @@ impl Engine {
 			let raw = (self.glib.api.g_object_ref_sink)(raw);
 			let settings = (self.webkit.webkit_web_view_get_settings)(raw);
 			(gtk.webkit_settings_set_hardware_acceleration_policy)(settings, ACCELERATION_NEVER);
+			if let Some(motion) = &self.motion {
+				motion.set(settings, false);
+			}
 			let extras = i32::from(crate::webview_policy().inspectable);
 			(self.webkit.webkit_settings_set_enable_developer_extras)(settings, extras);
 			raw

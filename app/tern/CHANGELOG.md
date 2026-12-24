@@ -110,6 +110,7 @@ versions (`src/changelog.rs`).
 
 - On Wayland, a file opened with `tern open` from a file manager or another program left the Tern window behind it
 - On NixOS, a tab with a CPU or memory limit could fail to open, saying `systemctl` isn't installed
+- Without WPE WebKit, a page that animates with a view transition, such as on a theme switch, crashed Tern
 - On WSLg, the mouse wheel scrolled too slowly and without smoothing
 - On Wayland, a screen block could ask for permission to share the screen again after an update
 

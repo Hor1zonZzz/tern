@@ -22,6 +22,8 @@ use super::{
 	engine::Engine,
 	glib::{self, AsyncReady, GError, GList, Glib},
 };
+#[cfg(not(windows))]
+use crate::dl::Library;
 use crate::{
 	WebContextMenu, WebNav, WebProxy, WebViewEvent, dl::api, webdrive::unique_path,
 	webview::SCRIPT_WORLD,
@@ -142,6 +144,85 @@ api! {
 	pub struct ProxyApi {
 		fn webkit_network_proxy_settings_new(*const c_char, *const *const c_char) -> *mut c_void;
 		fn webkit_network_proxy_settings_free(*mut c_void);
+	}
+}
+
+#[cfg(not(windows))]
+api! {
+	/// WebKit's feature switches, which both engines export (2.42 and
+	/// later).
+	struct FeatureApi {
+		fn webkit_settings_get_all_features() -> *mut c_void;
+		fn webkit_feature_list_get_length(*mut c_void) -> usize;
+		fn webkit_feature_list_get(*mut c_void, usize) -> *mut c_void;
+		fn webkit_feature_get_identifier(*mut c_void) -> *const c_char;
+		fn webkit_feature_ref(*mut c_void) -> *mut c_void;
+		fn webkit_feature_unref(*mut c_void);
+		fn webkit_feature_list_unref(*mut c_void);
+		fn webkit_settings_set_feature_enabled(*mut c_void, *mut c_void, c_int);
+	}
+}
+
+/// Features of WebKit an engine switches away from their defaults on every
+/// page, looked up once per engine.
+#[cfg(not(windows))]
+pub struct Features {
+	/// WebKit's functions.
+	api:   FeatureApi,
+	/// The `WebKitFeature`s found, a reference to each.
+	found: Vec<*mut c_void>,
+}
+
+#[cfg(not(windows))]
+impl Features {
+	/// The features of `lib` identified by `names`; one this WebKit does not
+	/// have is skipped.
+	///
+	/// # Errors
+	/// When this WebKit has no feature switches (before 2.42).
+	pub fn load(lib: Library, names: &[&CStr]) -> Result<Self, String> {
+		let api = FeatureApi::load(lib)?;
+		// SAFETY: the list owns its entries and their identifier strings; the
+		// entries kept get a reference of their own before the list goes.
+		let found = unsafe {
+			let list = (api.webkit_settings_get_all_features)();
+			let found = (0..(api.webkit_feature_list_get_length)(list))
+				.filter_map(|i| {
+					let entry = (api.webkit_feature_list_get)(list, i);
+					let name = CStr::from_ptr((api.webkit_feature_get_identifier)(entry));
+					names
+						.contains(&name)
+						.then(|| (api.webkit_feature_ref)(entry))
+				})
+				.collect();
+			(api.webkit_feature_list_unref)(list);
+			found
+		};
+		Ok(Self { api, found })
+	}
+
+	/// Turns the features on or off in `settings`.
+	///
+	/// # Safety
+	/// `settings` is a live `WebKitSettings` of the library these were
+	/// loaded from.
+	pub unsafe fn set(&self, settings: *mut c_void, enabled: bool) {
+		for &feature in &self.found {
+			// SAFETY: per the caller; the feature is referenced by `self`.
+			unsafe {
+				(self.api.webkit_settings_set_feature_enabled)(settings, feature, c_int::from(enabled));
+			}
+		}
+	}
+}
+
+#[cfg(not(windows))]
+impl Drop for Features {
+	fn drop(&mut self) {
+		for &feature in &self.found {
+			// SAFETY: the reference `load` took, released once.
+			unsafe { (self.api.webkit_feature_unref)(feature) };
+		}
 	}
 }
 
