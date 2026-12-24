@@ -200,11 +200,11 @@ impl Writer {
 	}
 
 	/// Sends a daemon payload with its little-endian wire length prefix.
-	pub(super) async fn frame(&self, payload: Vec<u8>) -> io::Result<()> {
+	pub(super) async fn frame(&self, payload: bytes::Bytes) -> io::Result<()> {
 		let len = u32::try_from(payload.len()).map_err(|_| {
 			io::Error::other(stencil_i18n::tr!("daemon.web_ws.frame_too_large",).into_owned())
 		})?;
-		self.send(BINARY, &len.to_le_bytes(), payload.into()).await
+		self.send(BINARY, &len.to_le_bytes(), payload).await
 	}
 
 	/// Sends a close, cutting the reason to fit a control frame.

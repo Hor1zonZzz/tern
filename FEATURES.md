@@ -83,7 +83,7 @@ Guide: [`docs/src/guide/remote.md`](docs/src/guide/remote.md). Transport: [`lib/
 - **Remote blocks.** Notebooks, SQLite, git, boards and profiling work on remote hosts and in browser tabs ([changelog 0.8.0](app/tern/CHANGELOG.md)). The Files pane works on the host; `tern upload` and `tern download` move files between machines.
 - **Diagnostics.** `tern remote doctor [user@]HOST` tests the address, keys, UDP, the relay, the pinned key and login one by one, and prints the fix for whatever fails.
 - **Phones and tablets.** The iPhone, iPad and Android apps drive a computer's sessions. Connect from mobile… shows a QR pairing code; `tern remote pair` prints one on a headless machine. An agent waiting on you sends a push notification, and running agents show as a Live Activity on the Lock Screen and Dynamic Island (iOS 17.2 or later) or an ongoing notification (Android) with Allow and Deny ([`docs/src/guides/mobile.md`](docs/src/guides/mobile.md)).
-- **In a browser.** `tern web serve` serves a WebAssembly client that draws the terminal on a `<canvas>` with WebGPU ([`app/tern-web`](app/tern-web/src/lib.rs)).
+- **In a browser.** `tern web serve` serves a WebAssembly client that draws the terminal on a `<canvas>` with WebGPU ([`app/tern-web`](app/tern-web/src/lib.rs)). `tern web viewer add` makes a revocable token that only watches one session ([`docs/src/guide/remote.md`](docs/src/guide/remote.md)).
 - **Windows as a host.** Connect from mobile, `tern remote serve` and Add remote host work with a Windows PC as the host ([changelog 0.9.7](app/tern/CHANGELOG.md)).
 - **Remote live voice.** omp's `/live` on another machine can use the microphone and speaker of the Tern you view it from, with echo cancellation, noise suppression and auto gain ([`docs/src/protocol/live-audio.md`](docs/src/protocol/live-audio.md)).
 
@@ -274,7 +274,7 @@ The session commands take `--json` for machine-readable output. Syntax: [`app/te
 | Driving programs | `send BLOCK keys\|text\|paste\|mouse …`, `capture BLOCK [--html\|--ansi] [--scrollback] [--surfaces]`, `process`, `events` |
 | Opening things | `open PATH[:LINE[:COL]]`, `db PATH`, `browser JSON`, `browser extension add\|list\|remove`, `-e COMMAND` |
 | Agents | `acp`, `ask`, `plain COMMAND` |
-| Remote | `remote setup\|serve\|install\|update\|pair\|trust\|doctor\|hosts\|discover\|windows\|attach\|forget`, `ssh`, `upload`, `download`, `copy`, `web serve` |
+| Remote | `remote setup\|serve\|install\|update\|pair\|trust\|doctor\|hosts\|discover\|windows\|attach\|forget`, `ssh`, `upload`, `download`, `copy`, `web serve\|viewer` |
 | Tern itself | `restart`, `reopen`, `quick`, `record`, `docs`, `perf`, `themes import`, `whoami`, `plugin …` |
 | Development | `shot`, `serve`, `ctl`, `bundle`, `register` |
 

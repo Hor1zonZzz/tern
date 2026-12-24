@@ -595,17 +595,30 @@ const COMMANDS: &[Cmd] = &[
 	},
 	Cmd { verbs: REMOTE, ..cmd("remote", "serve sessions over the network, reach other hosts") },
 	Cmd {
-		verbs: &[Cmd {
-			flags: &[
-				valued("--listen", "on this ADDR:PORT", Arg::Text),
-				valued("--token", "the token file", Arg::Path),
-				valued("--assets", "the web client from this directory", Arg::Dir),
-				Flag { many: true, ..valued("--allow-origin", "accept this origin", Arg::Text) },
-				#[cfg(unix)]
-				valued("--access", "the access policy file", Arg::Path),
-			],
-			..cmd("serve", "serve the web client and the daemon")
-		}],
+		verbs: &[
+			Cmd {
+				flags: &[
+					valued("--listen", "on this ADDR:PORT", Arg::Text),
+					valued("--token", "the token file", Arg::Path),
+					valued("--assets", "the web client from this directory", Arg::Dir),
+					Flag { many: true, ..valued("--allow-origin", "accept this origin", Arg::Text) },
+					#[cfg(unix)]
+					valued("--access", "the access policy file", Arg::Path),
+				],
+				..cmd("serve", "serve the web client and the daemon")
+			},
+			Cmd {
+				verbs: &[
+					Cmd {
+						args: &[Arg::Text, Arg::Session],
+						..cmd("add", "a token that only watches one session")
+					},
+					cmd("list", "the viewers and their sessions"),
+					Cmd { args: &[Arg::Text], ..cmd("revoke", "end a viewer's token and connections") },
+				],
+				..cmd("viewer", "tokens that watch one session")
+			},
+		],
 		..cmd("web", "the web client, for browsers")
 	},
 	Cmd {

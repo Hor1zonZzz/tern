@@ -2,7 +2,8 @@
 //! socket: the token gates both `WebSockets`, `/api` scripts the sessions a
 //! stand-in window follows live and pushes events, and a client speaking
 //! the wire protocol over `/wire` is a window of the same daemon, whose
-//! hosted Carly parks, resumes and moves between tabs.
+//! hosted Carly parks, resumes and moves between tabs. A viewer token
+//! watches one session through both, until it is revoked.
 #![cfg(all(unix, hosts))]
 
 use std::{
@@ -80,11 +81,11 @@ fn connect(socket: &Path) -> (Client, Welcome) {
 /// `tern web serve` for the daemon on a socket, killed when dropped.
 struct Web {
 	/// The process.
-	child:  Child,
+	child: Child,
 	/// Where it listens.
-	addr:   String,
-	/// Its token file and web client.
-	_files: tempfile::TempDir,
+	addr:  String,
+	/// Its token file, web client and config directory.
+	files: tempfile::TempDir,
 }
 
 impl Drop for Web {
@@ -134,7 +135,7 @@ fn web(socket: &Path) -> Web {
 			.is_some_and(|u| u.ends_with(&format!("?token={TOKEN}"))),
 		"{said}"
 	);
-	Web { child, addr, _files: files }
+	Web { child, addr, files }
 }
 
 #[test]
@@ -1025,4 +1026,365 @@ fn open_carly_once(
 	);
 	let reply = from_carly(&mut browser);
 	(reply, browser)
+}
+
+/// Runs `tern web viewer ARGS` for server `w` of the daemon on `socket`: its
+/// standard output.
+fn viewer_command(w: &Web, socket: &Path, args: &[&str]) -> String {
+	let out = Command::new(checkout::tern())
+		.args(["web", "viewer"])
+		.args(args)
+		.env("TERN_CONFIG_DIR", w.files.path().join("config"))
+		.env("TERN_DAEMON_SOCKET", socket)
+		.output()
+		.expect("tern web viewer runs");
+	assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+	String::from_utf8(out.stdout).expect("UTF-8")
+}
+
+/// Makes a token named `name` that watches session `session`.
+fn viewer_token(w: &Web, socket: &Path, name: &str, session: &str) -> String {
+	let said = viewer_command(w, socket, &["add", name, session]);
+	let said: Value = serde_json::from_str(&said).expect("a JSON line");
+	said["token"].as_str().expect("a token").to_owned()
+}
+
+/// Sessions `work` (pane 21) and `private` (pane 22, or both panes in `work`
+/// when `shared`), as a window publishes them.
+fn two_sessions(shared: bool) -> String {
+	let (mut layout, other) = (one_session(1, "work"), one_session(2, "private"));
+	layout["spaces"][0]["key"] = json!("key-of-work");
+	layout["spaces"][0]["note"] = json!("note:hush-note");
+	let mut space = other["spaces"][0].clone();
+	space["key"] = json!("key-of-hush");
+	let mut tab = other["tabs"][0].clone();
+	if shared {
+		tab["space"] = json!(1);
+	}
+	layout["spaces"]
+		.as_array_mut()
+		.expect("sessions")
+		.push(space);
+	layout["tabs"].as_array_mut().expect("tabs").push(tab);
+	let mut pane = other["panes"][0].clone();
+	pane["cwd"] = json!("/tmp/hush-dir");
+	layout["panes"].as_array_mut().expect("panes").push(pane);
+	layout.to_string()
+}
+
+/// A daemon whose window shows [`two_sessions`], each pane a shell (without a
+/// prompt) that echoes what it is told to.
+fn two_shells(name: &str) -> (Daemon, Client) {
+	let d = daemon(name);
+	let (window, _) = connect(&d.socket);
+	for pane in [21, 22] {
+		window.start(Spawn {
+			pane,
+			cwd: std::env::temp_dir().to_string_lossy().into_owned(),
+			program: String::from("/bin/sh"),
+			args: vec![String::from("-c"), String::from("while read -r x; do eval \"$x\"; done")],
+			cols: 80,
+			rows: 24,
+			theme: None,
+			keep_open: false,
+			prompt: None,
+			plugin: None,
+			limits: None,
+			reopens: None,
+		});
+	}
+	window.publish(two_sessions(false));
+	let running = window.inspect().expect("the structure is in").panes;
+	assert_eq!(running.len(), 2);
+	(d, window)
+}
+
+/// A viewer's connection to `/wire`, which fails the test on anything of
+/// session `private` or its pane.
+struct Watcher(Socket);
+
+impl Watcher {
+	/// Connects with `token` and says hello; the watcher and its structure.
+	fn open(addr: &str, token: &str) -> (Self, String) {
+		let socket = Socket::open(addr, &format!("/wire?token={token}"), "").expect("upgrades");
+		let mut watcher = Self(socket);
+		watcher.0.send_wire(&Request::Hello {
+			version:  wire::VERSION,
+			identity: None,
+			kind:     ClientKind::Window,
+			window:   String::new(),
+			fresh:    false,
+			every:    false,
+		});
+		let Reply::Welcome { layout, plugins: None, .. } = watcher.next() else {
+			panic!("the viewer is welcomed first");
+		};
+		(watcher, layout.expect("the session's structure"))
+	}
+
+	/// The next reply.
+	fn next(&mut self) -> Reply {
+		let reply = self.0.next_reply();
+		let raw = reply.encode();
+		for hidden in ["hush", "private"] {
+			let seen = raw.windows(hidden.len()).any(|at| at == hidden.as_bytes());
+			assert!(!seen, "the viewer saw {hidden}: {reply:?}");
+		}
+		reply
+	}
+
+	/// The first reply `pick` takes.
+	fn until<T>(&mut self, mut pick: impl FnMut(Reply) -> Option<T>) -> T {
+		let deadline = Instant::now() + Duration::from_secs(20);
+		loop {
+			assert!(Instant::now() < deadline, "it never came");
+			if let Some(found) = pick(self.next()) {
+				return found;
+			}
+		}
+	}
+
+	/// Syncs pane `pane`, claiming its output up to `have`: whether its whole
+	/// screen came; not when the pane is gone.
+	fn sync(&mut self, epoch: u64, pane: u64, have: Option<u64>) -> bool {
+		self.0.send_wire(&Request::Sync { pane, epoch, have });
+		let mut screen = false;
+		self.until(|reply| match reply {
+			Reply::Snapshot { pane: of, .. } => {
+				assert_eq!(of, pane);
+				screen = true;
+				None
+			},
+			Reply::Synced { pane: of, gone, child_pid: None, .. } if of == pane => Some(!gone),
+			_ => None,
+		}) && screen
+	}
+
+	/// Reads pane `pane`'s output until it says `text`.
+	fn hears(&mut self, pane: u64, text: &str) {
+		let mut output = Vec::new();
+		self.until(|reply| match reply {
+			Reply::Output { pane: of, bytes, .. } => {
+				assert_eq!(of, pane);
+				output.extend(bytes);
+				String::from_utf8_lossy(&output)
+					.contains(text)
+					.then_some(())
+			},
+			_ => None,
+		});
+	}
+}
+
+#[test]
+fn a_viewer_sees_its_session_live_and_changes_nothing() {
+	let (d, window) = two_shells("viewer");
+	let w = web(&d.socket);
+	let token = viewer_token(&w, &d.socket, "alice", "work");
+	let (mut viewer, layout) = Watcher::open(&w.addr, &token);
+	assert_eq!(session_names(Some(&layout)), ["work"]);
+	let (epoch, panes) = viewer.until(|reply| match reply {
+		Reply::Panes { epoch, panes } => Some((epoch, panes)),
+		_ => None,
+	});
+	assert_eq!(panes, [21]);
+	assert!(viewer.sync(epoch, 21, None), "its pane's screen comes");
+	assert!(!viewer.sync(epoch, 22, None), "another session's pane is gone to it");
+
+	let before = window.inspect().expect("what runs");
+	let typed = |pane, text: &str| Request::Input { pane, bytes: text.to_owned().into() };
+	let spawn = Spawn {
+		pane:      900,
+		cwd:       String::from("/"),
+		program:   String::from("/bin/sh"),
+		args:      Vec::new(),
+		cols:      80,
+		rows:      24,
+		theme:     None,
+		keep_open: true,
+		prompt:    None,
+		plugin:    None,
+		limits:    None,
+		reopens:   None,
+	};
+	for request in [
+		typed(21, "echo from-the-viewer\n"),
+		typed(22, "echo from-the-viewer\n"),
+		Request::Paste {
+			pane:    21,
+			text:    String::from("echo from-the-viewer\n"),
+			flavors: Vec::new(),
+		},
+		Request::Focus,
+		Request::Resize { pane: 21, cols: 40, rows: 10, width: 400, height: 200 },
+		Request::Spawn(spawn),
+		Request::Inspect { id: 5 },
+		Request::Capture {
+			id:         6,
+			pane:       22,
+			format:     stencil_term::CaptureFormat::Text,
+			scrollback: true,
+			surfaces:   true,
+		},
+		Request::Attention { on: true },
+		Request::Layout(String::from("{}")),
+		Request::Kill { pane: 22 },
+		Request::Kill { pane: 21 },
+		Request::CloseWindow,
+	] {
+		viewer.0.send_wire(&request);
+	}
+	// An edit of the structure is put back; answered after the rest went by.
+	viewer
+		.0
+		.send_wire(&Request::SwapLayout { id: 7, base: 0, json: String::from("{}") });
+	viewer.until(|reply| matches!(reply, Reply::LayoutSwapped { id: 7, .. }).then_some(()));
+	let kept = viewer.until(|reply| match reply {
+		Reply::Layout { json, .. } => Some(json),
+		_ => None,
+	});
+	assert_eq!(kept, layout);
+	let after = window.inspect().expect("what runs");
+	assert_eq!(after.layout, before.layout);
+	let sizes = |panes: &[wire::PaneInfo]| -> Vec<_> {
+		panes
+			.iter()
+			.map(|p| (p.pane, p.cols, p.rows, p.exited))
+			.collect()
+	};
+	assert_eq!(sizes(&after.panes), sizes(&before.panes));
+
+	// More than a viewer's credit of the other session's output holds nothing
+	// up, and what the user types shows.
+	window.input(22, b"head -c 20000000 /dev/zero | tr '\\0' h; echo hush\n");
+	window
+		.wait(22, wire::Until::Idle(500), Some(Duration::from_secs(60)))
+		.expect("it went quiet");
+	window.input(21, b"echo live-$((6*7))\n");
+	viewer.hears(21, "live-42");
+	let screen = window
+		.capture(21, stencil_term::CaptureFormat::Text, stencil_term::Capture::default())
+		.expect("the screen");
+	assert!(!screen.contains("from-the-viewer"), "{screen}");
+}
+
+#[test]
+fn a_running_pane_moved_into_the_session_shows_to_its_viewer_and_one_moved_out_goes() {
+	let (d, window) = two_shells("viewer-move");
+	let w = web(&d.socket);
+	let token = viewer_token(&w, &d.socket, "alice", "1");
+	let (mut viewer, _) = Watcher::open(&w.addr, &token);
+	let epoch = viewer.until(|reply| match reply {
+		Reply::Panes { epoch, .. } => Some(epoch),
+		_ => None,
+	});
+	assert!(!viewer.sync(epoch, 22, None));
+	// The other pane joins the session: its directory is the session's now.
+	window.publish(two_sessions(true).replace("hush-dir", "open-dir"));
+	viewer.until(|reply| match reply {
+		Reply::Panes { panes, .. } => (panes == [21, 22]).then_some(()),
+		_ => None,
+	});
+	assert!(
+		viewer.sync(epoch, 22, Some(0)),
+		"a whole screen comes, whatever output the browser claims to have"
+	);
+	window.input(22, b"echo joined-$((6*7))\n");
+	viewer.hears(22, "joined-42");
+	window.publish(two_sessions(false));
+	let left = viewer.until(|reply| match reply {
+		Reply::Layout { json, .. } => Some(json),
+		_ => None,
+	});
+	assert!(!left.contains("22"), "{left}");
+	window.input(22, b"echo hush\n");
+	window
+		.wait(22, wire::Until::Idle(300), Some(Duration::from_secs(20)))
+		.expect("it went quiet");
+	assert!(!viewer.sync(epoch, 22, None));
+	// Its session ends: nothing is left to watch.
+	window.publish(one_session(2, "private").to_string());
+	loop {
+		match viewer.0.receive() {
+			Message::Close(code) => break assert_eq!(code, 1008),
+			Message::Binary(_) => {},
+			Message::Text(text) => panic!("{text}"),
+		}
+	}
+}
+
+#[test]
+fn a_viewer_reads_its_session_alone_over_the_api() {
+	let (d, window) = two_shells("viewer-api");
+	window.input(21, b"echo seen-$((6*7))\n");
+	window
+		.wait(21, wire::Until::Idle(300), Some(Duration::from_secs(20)))
+		.expect("it went quiet");
+	let w = web(&d.socket);
+	let token = viewer_token(&w, &d.socket, "alice", "work");
+	let socket = Socket::open(&w.addr, &format!("/api?token={token}"), "").expect("upgrades");
+	let mut api = Api { socket, next: 1, heard: VecDeque::new() };
+	let ls = api.call("ls", json!({}));
+	assert_eq!(ls["sessions"].as_array().map(Vec::len), Some(1), "{ls:#}");
+	assert_eq!(ls["sessions"][0]["name"], "work", "{ls:#}");
+	assert_eq!(ls["detached"], json!([]), "{ls:#}");
+	let captured = api.call("capture", json!({ "block": 21 }));
+	assert!(
+		captured["text"]
+			.as_str()
+			.is_some_and(|t| t.contains("seen-42")),
+		"{captured}"
+	);
+	for block in ["22", "private/22", "sh/22"] {
+		let hidden = api.answer("capture", json!({ "block": block }));
+		assert_eq!(hidden["error"]["kind"], "not_found", "{hidden}");
+	}
+	for (method, params) in [
+		("inspect", json!({})),
+		("events", json!({})),
+		("process", json!({ "block": 21 })),
+		("wait", json!({ "block": 22 })),
+		("send_text", json!({ "block": 21, "text": "x" })),
+		("new_session", json!({ "name": "mine" })),
+		("close", json!({ "block": 21 })),
+		("kill_session", json!({ "session": 1 })),
+	] {
+		let refused = api.answer(method, params);
+		assert_eq!(refused["error"]["kind"], "forbidden", "{method}: {refused}");
+	}
+}
+
+#[test]
+fn revoking_a_viewer_closes_its_connections_and_no_other() {
+	let (d, window) = two_shells("viewer-revoke");
+	let w = web(&d.socket);
+	let alice = viewer_token(&w, &d.socket, "alice", "work");
+	let bob = viewer_token(&w, &d.socket, "bob", "work");
+	let (mut gone, _) = Watcher::open(&w.addr, &alice);
+	let mut gone_api = Socket::open(&w.addr, &format!("/api?token={alice}"), "").expect("upgrades");
+	let (mut stays, _) = Watcher::open(&w.addr, &bob);
+	assert_eq!(viewer_command(&w, &d.socket, &["list"]), "alice\twork\nbob\twork\n");
+
+	viewer_command(&w, &d.socket, &["revoke", "alice"]);
+	loop {
+		match gone.0.receive() {
+			Message::Close(code) => break assert_eq!(code, 1008),
+			Message::Binary(_) => {},
+			Message::Text(text) => panic!("{text}"),
+		}
+	}
+	assert!(matches!(gone_api.receive(), Message::Close(1008)));
+	for path in ["/wire", "/api", "/fonts"] {
+		let refused = Socket::open(&w.addr, &format!("{path}?token={alice}"), "").err();
+		assert!(refused.as_deref().is_some_and(|s| s.contains(" 401 ")), "{path}: {refused:?}");
+	}
+
+	let epoch = stays.until(|reply| match reply {
+		Reply::Panes { epoch, .. } => Some(epoch),
+		_ => None,
+	});
+	assert!(stays.sync(epoch, 21, None));
+	window.input(21, b"echo still-$((6*7))\n");
+	stays.hears(21, "still-42");
+	assert_eq!(Api::open(&w.addr).call("ls", json!({}))["sessions"][1]["name"], "private");
 }

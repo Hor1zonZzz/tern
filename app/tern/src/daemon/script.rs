@@ -516,6 +516,9 @@ pub struct Script {
 	/// The daemon's revision of the structure as loaded or published last
 	/// ([`Inspect::revision`]): edits go in only over it.
 	revision:         u64,
+	/// The website data key of the one session it sees
+	/// ([`Self::watching`]); `None`: all of them.
+	only:             Option<String>,
 }
 
 impl Script {
@@ -625,9 +628,102 @@ impl Script {
 			plugins: welcome.plugins,
 			published_layout: None,
 			revision: 0,
+			only: None,
 		};
 		script.reload()?;
 		Ok(script)
+	}
+
+	/// A script for each window whose sessions the daemon on `socket` keeps,
+	/// attached or not (the quick terminal's and cloud jobs' aside).
+	///
+	/// # Errors
+	/// When no daemon answers there, or it does not say which windows it has.
+	#[cfg(desktop)]
+	fn each_window(socket: &Path) -> io::Result<Vec<Self>> {
+		let first = Self::connect_in(socket, "")?;
+		let summary = first
+			.client
+			.attend()
+			.and_then(|feed| feed.recv_timeout(super::cli::SUMMARY_WAIT))
+			.ok_or_else(|| {
+				io::Error::new(
+					io::ErrorKind::TimedOut,
+					"the session daemon did not say which windows it keeps",
+				)
+			})?;
+		let mut keys: Vec<String> = summary
+			.attached
+			.into_iter()
+			.chain(summary.kept)
+			.filter(|key| !key.is_empty() && super::server::window_key(key))
+			.collect();
+		keys.sort_unstable();
+		keys.dedup();
+		let others = keys.iter().map(|key| Self::connect_in(socket, key));
+		std::iter::once(Ok(first)).chain(others).collect()
+	}
+
+	/// The website data key and the name of the session `spec` names (its id
+	/// or name) in any window of the daemon on `socket`, for a viewer token to
+	/// name it by.
+	///
+	/// # Errors
+	/// When no daemon answers there, or no one session has that name.
+	#[cfg(desktop)]
+	pub(super) fn shareable(socket: &Path, spec: &str) -> io::Result<(String, String)> {
+		let scripts = Self::each_window(socket)?;
+		let mut found = scripts.iter().filter_map(|script| {
+			let id = script.structure.session_named(spec)?;
+			script.structure.spaces.iter().find(|space| space.id == id)
+		});
+		let space = found.next().ok_or_else(|| {
+			io::Error::new(io::ErrorKind::NotFound, format!("no session is called `{spec}`"))
+		})?;
+		if found.next().is_some() {
+			return Err(invalid(format!(
+				"sessions of several windows are called `{spec}`; name one by its id"
+			)));
+		}
+		if space.key.is_empty() {
+			return Err(invalid(format!("open session `{}` in a window first", space.name)));
+		}
+		Ok((space.key.clone(), space.name.clone()))
+	}
+
+	/// A script that sees only the session whose website data key is
+	/// `session`: every name it resolves and everything it lists is of that
+	/// session's terminals ([`Structure::watched`]).
+	///
+	/// # Errors
+	/// When no daemon answers on `socket`, or the session is in no window.
+	#[cfg(desktop)]
+	pub(super) fn watching(socket: &Path, session: &str) -> io::Result<Self> {
+		let mut script = Self::each_window(socket)?
+			.into_iter()
+			.find(|script| script.structure.spaces.iter().any(|s| s.key == session))
+			.ok_or_else(not_running)?;
+		script.only = Some(session.to_owned());
+		script.confine()?;
+		Ok(script)
+	}
+
+	/// Drops what a script that sees one session ([`Self::watching`]) may not
+	/// see from what it loaded.
+	fn confine(&mut self) -> io::Result<()> {
+		let Some(session) = &self.only else {
+			return Ok(());
+		};
+		self.clients.clear();
+		let Some(structure) = std::mem::take(&mut self.structure).watched(session) else {
+			self.panes.clear();
+			return Err(not_running());
+		};
+		self
+			.panes
+			.retain(|info| structure.panes.iter().any(|pane| pane.id == info.pane));
+		self.structure = structure;
+		Ok(())
 	}
 
 	/// Another connection to this script's daemon, for window key `window`.
@@ -704,7 +800,7 @@ impl Script {
 		let _span = tracing::debug_span!("script_reload").entered();
 		let inspect = self.client.inspect()?;
 		self.apply_inspect(inspect);
-		Ok(())
+		self.confine()
 	}
 
 	/// Applies an [`Inspect`] snapshot from the daemon into this script.
@@ -2422,6 +2518,11 @@ fn database_block(
 /// A request that cannot be done as asked.
 fn invalid(why: impl Into<String>) -> io::Error {
 	io::Error::new(io::ErrorKind::InvalidInput, why.into())
+}
+
+/// The session a script watches ended.
+fn not_running() -> io::Error {
+	io::Error::new(io::ErrorKind::NotFound, "the session is not running")
 }
 
 /// Block `pane` is in no tab.

@@ -51,6 +51,16 @@
 //! site rebinding its name to this host rides no one's tailnet login. Hops
 //! claimed in a browser's hello are replaced, as the network service does.
 //!
+//! ## Viewer tokens
+//!
+//! `tern web viewer add NAME SESSION` makes a token that only watches one
+//! session ([`grants`]). Given as `?token=` it opens the same page, but its
+//! connections get that session's terminals and nothing else: on `/wire`
+//! everything that is not on [`viewer`]'s list is dropped, both ways, and on
+//! `/api` only `ls` and `capture` answer, for that session. It starts no
+//! daemon. Revoking it (`tern web viewer revoke NAME`) closes its
+//! connections and no other's.
+//!
 //! Connections share the user I/O runtime; at most 64 are before
 //! authentication at once, each given 10 s to send its request. File access,
 //! font loading and synchronous daemon calls run on its blocking pool.
@@ -61,6 +71,8 @@
 
 mod api;
 mod fonts;
+mod grants;
+mod viewer;
 mod ws;
 
 #[cfg(unix)]
@@ -94,6 +106,7 @@ use tokio::{
 	},
 };
 
+use self::grants::{Grant, Viewers};
 use super::{
 	client::start_daemon,
 	identity::Identity,
@@ -167,6 +180,7 @@ pub fn main() -> ExitCode {
 	let args: Vec<String> = std::env::args().skip(2).collect();
 	match args.split_first() {
 		Some((command, rest)) if command == "serve" => serve_main(rest),
+		Some((command, rest)) if command == "viewer" => grants::main(rest),
 		_ => {
 			errln!("{}", usage());
 			ExitCode::from(2)
@@ -242,6 +256,9 @@ struct Server {
 	allow_origin: Vec<String>,
 	/// The access policy admitting Tailscale peers without a token.
 	access:       Option<PathBuf>,
+	/// The tokens that watch one session; `None` when they cannot be
+	/// followed, so none is admitted.
+	viewers:      Option<Viewers>,
 	/// Connections before authentication.
 	pending:      AtomicUsize,
 	/// The installed fonts tabs ask for.
@@ -336,6 +353,9 @@ fn serve_main(args: &[String]) -> ExitCode {
 		client,
 		allow_origin: args.allow_origin,
 		access: args.access,
+		viewers: Viewers::follow()
+			.inspect_err(|error| tracing::warn!(%error, "viewer tokens are off"))
+			.ok(),
 		pending: AtomicUsize::new(0),
 		fonts: fonts::Fonts::new(),
 	});
@@ -1008,25 +1028,33 @@ fn token_matches(given: &str, token: &str) -> bool {
 			== 0
 }
 
+/// Who a connection is let in as.
+enum Admitted {
+	/// The daemon's own user (`None`) or a Tailscale identity acting as them,
+	/// with everything they may do.
+	User(Option<Identity>),
+	/// A viewer token's holder, who watches its session.
+	Viewer(Grant),
+}
+
 impl Server {
 	/// Who the upgrade `head` from `peer` (to `local`) is: the daemon's own
-	/// user for the token, a Tailscale identity for a tailnet peer the
-	/// policy admits.
+	/// user for the token, a viewer for a viewer token, a Tailscale identity
+	/// for a tailnet peer the policy admits.
 	///
 	/// # Errors
 	/// Why it is not admitted (for the log).
-	fn authorize(
-		&self,
-		head: &Head,
-		peer: SocketAddr,
-		local: IpAddr,
-	) -> Result<Option<Identity>, String> {
+	fn authorize(&self, head: &Head, peer: SocketAddr, local: IpAddr) -> Result<Admitted, String> {
 		if let Some(given) = head.param("token") {
-			return if token_matches(given, &self.token) {
-				Ok(None)
-			} else {
-				Err(stencil_i18n::tr!("daemon.web.wrong_token").into_owned())
-			};
+			if token_matches(given, &self.token) {
+				return Ok(Admitted::User(None));
+			}
+			return self
+				.viewers
+				.as_ref()
+				.and_then(|viewers| viewers.admit(given))
+				.map(Admitted::Viewer)
+				.ok_or_else(|| stencil_i18n::tr!("daemon.web.wrong_token").into_owned());
 		}
 		let Some(access) = &self.access else {
 			return Err(stencil_i18n::tr!("daemon.web.no_token").into_owned());
@@ -1034,7 +1062,7 @@ impl Server {
 		if !head.header("host").is_some_and(unrebindable) {
 			return Err(stencil_i18n::tr!("daemon.web.no_token_host_no_address_tailnet").into_owned());
 		}
-		tailnet_identity(access, peer, local).map(Some)
+		tailnet_identity(access, peer, local).map(|identity| Admitted::User(Some(identity)))
 	}
 }
 
@@ -1091,8 +1119,8 @@ async fn upgrade(
 		(head, authorized)
 	})
 	.await?;
-	let identity = match authorized {
-		Ok(identity) => identity,
+	let admitted = match authorized {
+		Ok(admitted) => admitted,
 		Err(why) => {
 			log(Some(peer), &format!("denied: {why}"));
 			return respond("401 Unauthorized", "", "a token is needed (?token=…)\n")
@@ -1102,25 +1130,41 @@ async fn upgrade(
 	};
 	tracing::info!(
 		peer = %peer,
-		kind = if identity.is_some() { "tailscale" } else { "token" },
+		kind = match &admitted {
+			Admitted::User(None) => "token",
+			Admitted::User(Some(_)) => "tailscale",
+			Admitted::Viewer(_) => "viewer",
+		},
 		"web authentication accepted"
 	);
 	let socket = server.socket.clone();
 	let is_wire = head.path == "/wire";
+	let session = match &admitted {
+		Admitted::User(_) => None,
+		Admitted::Viewer(grant) => Some(grant.session.clone()),
+	};
 	// The daemon is there before the browser hears the upgrade succeed.
-	let upstream = stencil_os::unblock(stencil_thread::Qos::User, move || {
-		if is_wire {
-			daemon_stream(&socket).map(Upstream::Wire)
-		} else {
-			Script::connect_to(&socket).map(|script| Upstream::Api(Box::new(script)))
-		}
-	})
-	.await?;
+	let upstream =
+		stencil_os::unblock(stencil_thread::Qos::User, move || match (is_wire, session) {
+			(true, None) => daemon_stream(&socket).map(Upstream::Wire),
+			// Its programs are not a viewer's to start.
+			(true, Some(_)) => transport::connect(&socket).map(Upstream::Wire),
+			(false, None) => Script::connect_to(&socket).map(|s| Upstream::Api(Box::new(s))),
+			(false, Some(session)) => {
+				Script::watching(&socket, &session).map(|s| Upstream::Api(Box::new(s)))
+			},
+		})
+		.await?;
 	let upstream = match upstream {
 		Ok(upstream) => upstream,
 		Err(error) => {
 			log(Some(peer), &format!("no session daemon: {error}"));
-			return respond("503 Service Unavailable", "", format!("{error}\n"))
+			let why = match admitted {
+				Admitted::User(_) => format!("{error}\n"),
+				// Why is the host's business.
+				Admitted::Viewer(_) => String::from("the session is not running\n"),
+			};
+			return respond("503 Service Unavailable", "", why)
 				.write(&mut out)
 				.await;
 		},
@@ -1133,14 +1177,41 @@ async fn upgrade(
 	out.write_all(switching.as_bytes()).await?;
 	drop(pending);
 	let writer = Arc::new(ws::Writer::new(out));
-	let result = match upstream {
-		Upstream::Wire(daemon) => {
-			let reader = ws::Reader::new(reader, Arc::clone(&writer), wire::MAX_FRAME + 4);
+	let limit = match &upstream {
+		Upstream::Wire(_) => wire::MAX_FRAME + 4,
+		Upstream::Api(_) => MAX_API_MESSAGE,
+	};
+	let reader = ws::Reader::new(reader, Arc::clone(&writer), limit);
+	let result = match (admitted, upstream) {
+		(Admitted::User(identity), Upstream::Wire(daemon)) => {
 			proxy(reader, &writer, daemon, identity).await
 		},
-		Upstream::Api(script) => {
-			let reader = ws::Reader::new(reader, Arc::clone(&writer), MAX_API_MESSAGE);
-			api::serve(reader, &writer, *script, &server.socket).await
+		(Admitted::User(_), Upstream::Api(script)) => {
+			api::serve(reader, &writer, *script, &server.socket, api::Caller::User).await
+		},
+		(Admitted::Viewer(grant), upstream) => {
+			let watching = async {
+				match upstream {
+					Upstream::Wire(daemon) => {
+						viewer::relay(reader, &writer, daemon, grant.session.clone()).await
+					},
+					Upstream::Api(script) => {
+						api::serve(reader, &writer, *script, &server.socket, api::Caller::Viewer).await
+					},
+				}
+			};
+			let revoked = async {
+				if let Some(viewers) = &server.viewers {
+					viewers.revoked(&grant).await;
+				}
+			};
+			tokio::select! {
+				result = watching => result,
+				() = revoked => {
+					log(Some(peer), &format!("viewer {} was revoked", grant.name));
+					Err(io::Error::new(io::ErrorKind::PermissionDenied, "this token was revoked"))
+				},
+			}
 		},
 	};
 	if let Err(error) = &result {
@@ -1192,7 +1263,7 @@ async fn proxy(
 	let (mut input, mut output) = tokio::io::split(daemon);
 	let down = async {
 		while let Ok(payload) = wire::read_frame_async(&mut input).await {
-			writer.frame(payload).await?;
+			writer.frame(payload.into()).await?;
 		}
 		writer
 			.close(ws::GOING_AWAY, "the session daemon stopped")
@@ -1211,6 +1282,22 @@ async fn proxy(
 	result
 }
 
+/// The one wire frame `message` carries, length prefix included.
+///
+/// # Errors
+/// When it carries anything else.
+fn framed(message: ws::Message) -> io::Result<Bytes> {
+	let broken = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why.to_owned());
+	let ws::Message::Binary(frame) = message else {
+		return Err(broken("the wire carries binary messages"));
+	};
+	frame
+		.split_first_chunk::<4>()
+		.is_some_and(|(len, payload)| u32::from_le_bytes(*len) as usize == payload.len())
+		.ok_or_else(|| broken("a message is one length-prefixed frame"))?;
+	Ok(Bytes::from(frame))
+}
+
 /// The browser's frames to the daemon; the first must be a hello, and
 /// every hello is a window's carrying `identity` (a browser claims none).
 async fn forward(
@@ -1221,15 +1308,8 @@ async fn forward(
 	let broken = |why: &str| io::Error::new(io::ErrorKind::InvalidData, why.to_owned());
 	let mut greeted = false;
 	while let Some(message) = browser.receive().await? {
-		let ws::Message::Binary(frame) = message else {
-			return Err(broken("the wire carries binary messages"));
-		};
-		let frame = Bytes::from(frame);
-		let payload = frame
-			.split_first_chunk::<4>()
-			.filter(|(len, payload)| u32::from_le_bytes(**len) as usize == payload.len())
-			.map(|_| frame.slice(4..))
-			.ok_or_else(|| broken("a message is one length-prefixed frame"))?;
+		let frame = framed(message)?;
+		let payload = frame.slice(4..);
 		match compute(move || Request::decode(payload)).await? {
 			Ok(Request::Hello { version, kind: ClientKind::Window, window, fresh, every, .. }) => {
 				greeted = true;

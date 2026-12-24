@@ -181,6 +181,8 @@ use plugins::Hook;
 use put::PutJob;
 use replay::Replay;
 use sessions::*;
+#[cfg(desktop)]
+pub(super) use windows::window_key;
 use windows::*;
 
 /// How long the daemon lingers with no window and nothing running.

@@ -1609,9 +1609,9 @@ fn record(args: &Args, dir: Option<&Path>, stop: bool) -> Result<ExitCode, Fail>
 	Ok(ExitCode::SUCCESS)
 }
 
-/// How long `tern reopen` waits for the daemon to say which windows it
-/// keeps.
-const SUMMARY_WAIT: Duration = Duration::from_secs(10);
+/// How long a command (`tern reopen`, `tern web viewer add`) waits for the
+/// daemon to say which windows it keeps.
+pub(super) const SUMMARY_WAIT: Duration = Duration::from_secs(10);
 
 /// `tern reopen [KEY]...`: has a window on this machine open the windows
 /// of keys `keys` again, in place, their sessions as the daemon keeps them

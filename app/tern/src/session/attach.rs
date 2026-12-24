@@ -634,6 +634,68 @@ pub struct Structure {
 	windows:                  Vec<String>,
 }
 
+#[cfg(native)]
+impl Structure {
+	/// What someone allowed to watch only the session whose website data key
+	/// is `key` sees of the structure (`tern web serve`'s viewer tokens): that
+	/// session with its tabs and the terminals in them, without its notes,
+	/// parked panes, pinned folders and other kinds of block, whose content
+	/// is files, pages and data of the host. `None` when no session has the
+	/// key.
+	pub(crate) fn watched(self, key: &str) -> Option<Self> {
+		let space = self
+			.spaces
+			.into_iter()
+			.find(|space| !key.is_empty() && space.key == key)?;
+		let mut tabs: Vec<SavedTab> = self
+			.tabs
+			.into_iter()
+			.filter(|tab| tab.space == space.id)
+			.collect();
+		for tab in &mut tabs {
+			tab.files = None;
+		}
+		let held: HashSet<u64> = tabs.iter().flat_map(layout_sync::blocks).collect();
+		// A Workplane shows nothing itself: the terminals on it lie there.
+		let panes = self
+			.panes
+			.into_iter()
+			.filter(|pane| held.contains(&pane.id))
+			.filter(|pane| pane.is_terminal() || pane.workplane.is_some())
+			.map(|pane| SavedPane { note: None, ..pane })
+			.collect();
+		let has = |tab: u64| tabs.iter().any(|t| t.id == tab);
+		let recent: Vec<(u64, u64)> = self
+			.recent
+			.into_iter()
+			.filter(|&(of, tab)| of == space.id && has(tab))
+			.collect();
+		let active = self
+			.active
+			.filter(|&tab| has(tab))
+			.or_else(|| recent.first().map(|&(_, tab)| tab))
+			.or_else(|| tabs.first().map(|tab| tab.id));
+		Some(Self {
+			space: space.id,
+			spaces: vec![SavedSpace {
+				id:        space.id,
+				name:      space.name,
+				key:       String::new(),
+				locked:    false,
+				protected: None,
+				folded:    false,
+				note:      None,
+				park:      Park::default(),
+			}],
+			tabs,
+			active,
+			panes,
+			recent,
+			..Self::default()
+		})
+	}
+}
+
 /// A saved [`Space`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SavedSpace {

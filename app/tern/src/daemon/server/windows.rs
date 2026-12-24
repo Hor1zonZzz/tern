@@ -280,7 +280,7 @@ pub(super) fn pane_ids(layout: &str) -> Vec<u64> {
 
 /// Whether `key` is a window's own key (empty: the first window's; else
 /// numbered from 2), not another client's (a cloud job's work window).
-pub(super) fn window_key(key: &str) -> bool {
+pub(in crate::daemon) fn window_key(key: &str) -> bool {
 	key.bytes().all(|b| b.is_ascii_digit())
 }
 

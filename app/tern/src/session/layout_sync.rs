@@ -215,7 +215,7 @@ fn same(a: &impl Serialize, b: &impl Serialize) -> bool {
 
 /// Tab `tab`'s blocks: its split tree's in reading order, then the
 /// floating ones, then what lies on its plane (each sheet, then its tiles).
-fn blocks(tab: &SavedTab) -> Vec<u64> {
+pub(super) fn blocks(tab: &SavedTab) -> Vec<u64> {
 	let mut ids = tab.root.leaves();
 	ids.extend(tab.pips.iter().map(|pip| pip.pane));
 	ids.extend(tab.sheets.iter().flat_map(Sheet::panes));

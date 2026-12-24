@@ -6,9 +6,9 @@
 //! answer repeats the id: `{"id":…,"result":…}`, or
 //! `{"id":…,"error":{"message":…,"kind":…}}` (`kind`: `invalid_request`,
 //! `unknown_method`, `invalid_params`, `not_found`, `invalid_input`,
-//! `timed_out` or `failed`). Blocks are named as on the command line — an
-//! id (a number or a string), `@focused`, a title or a program name, as
-//! `session/block` to look in one session — and sessions by id or name.
+//! `timed_out`, `forbidden` or `failed`). Blocks are named as on the command
+//! line — an id (a number or a string), `@focused`, a title or a program name,
+//! as `session/block` to look in one session — and sessions by id or name.
 //!
 //! | method | params | result |
 //! |---|---|---|
@@ -32,6 +32,9 @@
 //! | `capture` | `block`, `format`? (`text`/`html`/`ansi`), `scrollback`?, `surfaces`? | `{block, text}` |
 //! | `process` | `block` | the program and the job in front |
 //! | `events` | `filter`? (event names) | `null`, then `{"event":…}` messages |
+//!
+//! A viewer token's connection sees only its session and may only call
+//! [`WATCHING`]'s methods; every other one is `forbidden`.
 //!
 //! A launch is `command`? (a shell command line), `cwd`?, `keep_open`? and
 //! `end_on_success`? (its program exiting with status 0 ends its session).
@@ -61,8 +64,21 @@ use crate::{
 /// The daemon handshake budget, as for a native script connection.
 const DAEMON_HANDSHAKE: Duration = Duration::from_secs(2);
 
+/// What a viewer token's connection may call: they read, and name nothing a
+/// script that sees one session ([`Script::watching`]) does not.
+const WATCHING: [&str; 2] = ["ls", "capture"];
+
+/// Whose requests a connection brings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Caller {
+	/// The user's: every method.
+	User,
+	/// A viewer token's: [`WATCHING`] alone.
+	Viewer,
+}
+
 /// Answers the requests `reader` brings on `writer` with `script` (its
-/// daemon on `socket`) until the peer leaves.
+/// daemon on `socket`) until the peer leaves, as far as `caller` may ask.
 ///
 /// # Errors
 /// When the connection fails or the peer breaks the protocol.
@@ -71,6 +87,7 @@ pub(super) async fn serve(
 	writer: &Arc<Writer>,
 	mut script: Script,
 	socket: &Path,
+	caller: Caller,
 ) -> io::Result<()> {
 	while let Some(message) = reader.receive().await? {
 		let Message::Text(text) = message else {
@@ -88,6 +105,12 @@ pub(super) async fn serve(
 				continue;
 			},
 		};
+		if caller == Caller::Viewer && !WATCHING.contains(&call.method.as_str()) {
+			writer
+				.text(answer(&call.id, Err(Fail::Forbidden(call.method))))
+				.await?;
+			continue;
+		}
 		if call.method == "wait" {
 			wait(call, writer, socket).await;
 			continue;
@@ -127,6 +150,8 @@ enum Fail {
 	Request(String),
 	/// No method has its name.
 	Method(String),
+	/// A viewer may not call its method.
+	Forbidden(String),
 	/// Its params do not fit its method.
 	Params(String),
 	/// It could not be done.
@@ -145,6 +170,7 @@ impl Fail {
 		let (kind, message) = match self {
 			Self::Request(why) => ("invalid_request", why.clone()),
 			Self::Method(name) => ("unknown_method", format!("no method is called `{name}`")),
+			Self::Forbidden(name) => ("forbidden", format!("a viewer may not call `{name}`")),
 			Self::Params(why) => ("invalid_params", why.clone()),
 			Self::Io(error) => {
 				let kind = match error.kind() {

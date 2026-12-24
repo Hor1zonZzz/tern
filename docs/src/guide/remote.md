@@ -172,6 +172,31 @@ starts waiting for you sends a notification, and while agents work a Live
 Activity (iOS) or an ongoing notification (Android) shows what they do.
 Settings › Agents › Notifications › Live Activity turns that off.
 
+## Watching a session in a browser
+
+`tern web serve` opens this computer's sessions in a browser tab. The
+address it prints carries a token that can do everything you can: keep it
+to yourself. To let someone else watch, make a token of their own for one
+session:
+
+```sh
+tern web viewer add alice "api rewrite"
+tern web viewer list
+tern web viewer revoke alice
+```
+
+`add` takes the session's name or id and prints the token once. Alice opens
+the server's address with `/?token=` and that token, over HTTPS (browsers
+draw Tern only on a secure page). She sees the session's terminals and
+agent chats live, with their scrollback, at the size your window gives
+them. She can't type, start, close, move or resize anything, and nothing
+shows her that other sessions exist. Files, browser pages, notebooks,
+plugin blocks and parked panes in the session don't show.
+
+The server enforces this on every connection, whatever page the viewer
+uses; over `/api` a viewer can only call `ls` and `capture`. `revoke` closes
+that viewer's open tabs at once and leaves everyone else's.
+
 ## When a host doesn't connect
 
 ```sh

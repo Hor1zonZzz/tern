@@ -15,6 +15,8 @@ versions (`src/changelog.rs`).
 
 ### Added
 
+- **Watch-only links**: `tern web viewer add NAME SESSION` makes a token that lets someone watch one session in a browser and touch nothing, until you revoke it
+
 #### Plugins
 
 - Text in native UI can be struck through in its own color with the `strike` style
