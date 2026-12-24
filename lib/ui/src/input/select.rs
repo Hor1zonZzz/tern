@@ -275,6 +275,13 @@ fn element_at(doc: &Document, pos: gfx::Vec2) -> NodeId {
 		.unwrap_or_else(|| doc.root())
 }
 
+/// The element under viewport point `pos` when `block` holds it, else
+/// `block`.
+fn hit_within(doc: &Document, block: NodeId, pos: gfx::Vec2) -> NodeId {
+	let hit = element_at(doc, pos);
+	if within(doc, block, hit) { hit } else { block }
+}
+
 /// Whether `node` is `root` or lies inside it.
 fn within(doc: &Document, root: NodeId, node: NodeId) -> bool {
 	doc.inclusive_ancestors(node).any(|n| n == root)
@@ -1523,13 +1530,25 @@ impl Document {
 		position_near(self, element_at(self, pos), pos)
 	}
 
+	/// Extends the document text selection drag in progress
+	/// ([`super::InputState::selecting_text`]) to viewport point `pos` inside
+	/// `block`, or to the text of `block` nearest to it when something else is
+	/// there: for a view that scrolls `block` itself under a drag held past its
+	/// edge, as [`super::autoscroll`] does for scroll containers. Reads the last
+	/// layout; nothing without a drag.
+	pub fn drag_selection_in(&mut self, block: NodeId, pos: gfx::Vec2) {
+		let Some(Drag::Text { unit, origin }) = self.input.drag else {
+			return;
+		};
+		let element = hit_within(self, block, pos);
+		drag(self, element, unit, origin, pos);
+	}
+
 	/// Like [`Self::text_position_at`] for keyboard motion in a text block.
 	/// Keep hits on nested inline boxes, but if the block is covered or
 	/// clipped, search its own lines instead of the document under the point.
 	pub fn text_position_in(&self, block: NodeId, pos: gfx::Vec2) -> Option<TextPos> {
-		let hit = element_at(self, pos);
-		let element = if within(self, block, hit) { hit } else { block };
-		position_near(self, element, pos)
+		position_near(self, hit_within(self, block, pos), pos)
 	}
 
 	/// The caret at `at` as a zero-width viewport rect (CSS px, through
