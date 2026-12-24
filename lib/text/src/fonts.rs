@@ -252,7 +252,7 @@ pub struct TextStyle {
 	/// (and the system's fallback faces) slant their upright face as CSS
 	/// does. Each glyph decides by the family its face came from.
 	pub unsynthesized:          usize,
-	/// `letter-spacing` in CSS px, added after every grapheme cluster.
+	/// Tracking in CSS px, omitted on cursive letters so they stay joined.
 	pub letter_spacing:         f32,
 	/// `word-spacing` in CSS px, added after every word-separator character.
 	pub word_spacing:           f32,

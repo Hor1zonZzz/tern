@@ -1898,14 +1898,15 @@ impl Prepared {
 						.zip(&starts[start..stop])
 					{
 						cluster.run = run;
-						cluster.width += style.letter_spacing;
-						if style.word_spacing != 0.0
-							&& text[at as usize..]
-								.chars()
-								.next()
-								.is_some_and(word_separator)
+						if (style.letter_spacing != 0.0 || style.word_spacing != 0.0)
+							&& let Some(ch) = text[at as usize..].chars().next()
 						{
-							cluster.width += style.word_spacing;
+							if style.letter_spacing != 0.0 && !bidi::cursive(ch) {
+								cluster.width += style.letter_spacing;
+							}
+							if style.word_spacing != 0.0 && word_separator(ch) {
+								cluster.width += style.word_spacing;
+							}
 						}
 					}
 					start = stop;

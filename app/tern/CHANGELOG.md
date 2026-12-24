@@ -38,6 +38,8 @@ versions (`src/changelog.rs`).
 - Pasting over a selection could freeze the editor with word wrap on and deleted lines visible inline
 - Opening a YAML file nested thousands of levels deep crashed Tern
 - Semantic highlighting from some language servers could color the wrong part of a line in the editor
+- Arabic letters in the code editor appeared disconnected and in the wrong order
+- Arabic could appear disconnected in SVG previews and rendered Markdown when Linux picked a font without Arabic shaping
 - The added and removed line counts in a git diff's header stacked on two lines, and ran together on phones
 - Tooltips with a long file path ran past their edge and over the window instead of wrapping
 - M4A audio could not replay or loop after reaching the end
