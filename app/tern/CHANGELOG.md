@@ -27,6 +27,10 @@ versions (`src/changelog.rs`).
 - Fast terminal output uses a fifth to a third less CPU, and output full of links almost 90% less
 - Text, emoji and blurred panels use less video memory, and long formatted text wraps to a new width faster
 
+#### Tabs
+
+- A side tab dragged onto another session opens a gap where it will go and drops there; a folded session takes it last
+
 ### Fixed
 
 - Links in scrollback could open another address after the window was resized while new links kept coming

@@ -34,11 +34,10 @@
 //! A press on another session's row switches to it, unless
 //! [`crate::settings::CrossSessionClick::Stay`] holds it: then the row
 //! flashes and the current session stays; a double click still switches.
-//! Dragging a row moves its tab within its session's group or onto another
-//! session's on the same host, and dragging a
-//! group's head moves the whole session among its host's: the switcher
-//! order, which restarts keep ([`super::tabdrag`]). ⌥↑↓ on a focused head
-//! moves its session too.
+//! Dragging a row moves its tab within its session's group or to a place in
+//! another session's on the same host, and dragging a group's head moves
+//! the whole session among its host's: the switcher order, which restarts
+//! keep ([`super::tabdrag`]). ⌥↑↓ on a focused head moves its session too.
 //!
 //! Switching animates FLIP-style: every tab measures where it was, the
 //! chrome switches, and each tab travels from its old place into its new
@@ -366,7 +365,8 @@ pub fn groups_of(app: &Tern, host: HostId) -> Vec<(u64, NodeId)> {
 
 /// The session whose group shows at `at` (window px), and the group's head.
 /// Heads and rows still moving to a new place count where they show, but
-/// for a held tab's.
+/// for a held tab's; the room over a head that gave way to one is no
+/// group's.
 pub fn group_at(app: &Tern, at: Vec2) -> Option<(u64, NodeId)> {
 	let (ui, list) = (&app.ui, list(app));
 	if !ui.rect_now(list).raw().contains(at) {
@@ -379,7 +379,9 @@ pub fn group_at(app: &Tern, at: Vec2) -> Option<(u64, NodeId)> {
 				|| !h.collapsed(ui)
 					&& group_rows(ui, h).any(|(_, row)| !ui.has_class(row, "lifted") && shows(row))
 		})
-		.or_else(|| mounted(ui, list).find(|(_, h)| shows(h.root)))
+		.or_else(|| {
+			mounted(ui, list).find(|(_, h)| shows(h.root) && at.y >= ui.rect_now(h.head).raw().y)
+		})
 		.map(|(space, h)| (space, h.head))
 }
 
@@ -617,18 +619,47 @@ fn sync(app: &mut Tern) {
 	}
 }
 
+/// Slides the heads and rows a canceled drag moved out of its way back into
+/// their places from where they showed ([`tabdrag::shift`]), all but `held`
+/// and what lies in it.
+pub fn carry_back(app: &mut Tern, held: NodeId) {
+	let zoom = app.ui.current_zoom(list(app));
+	for (_, node) in parts(app) {
+		let at = tabdrag::shift(app, node);
+		if at == Vec2::ZERO || app.ui.inclusive_ancestors(node).any(|n| n == held) {
+			continue;
+		}
+		let place = app.ui.rect(node).raw();
+		let place = Rect::from_origin_size(place.origin() / zoom, place.size() / zoom);
+		flip(&mut app.ui, node, place + at, place, 1.0, timing(SETTLE_MS, OUT, Fill::Backwards));
+	}
+}
+
+/// What slides to a new place when the list changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Part {
+	/// A tab's row.
 	Row(u64),
+	/// A session's head.
 	Head(u64),
+	/// A host's head, whose element lasts as long as it is listed.
+	Host(NodeId),
 }
 
 fn parts(app: &Tern) -> Vec<(Part, NodeId)> {
-	mounted(&app.ui, list(app))
+	let list = list(app);
+	let hosts = app
+		.ui
+		.children(list)
+		.iter()
+		.filter(|&&node| app.ui.has_class(node, "tn-vt-host"))
+		.map(|&node| (Part::Host(node), node));
+	mounted(&app.ui, list)
 		.flat_map(|(space, group)| {
 			std::iter::once((Part::Head(space), group.head))
 				.chain(group_rows(&app.ui, group).map(|(id, node)| (Part::Row(id), node)))
 		})
+		.chain(hosts)
 		.collect()
 }
 
