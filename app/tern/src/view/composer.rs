@@ -781,11 +781,14 @@ pub fn release(app: &mut Tern) {
 	app.stage.reclaim_terms(&mut app.session);
 }
 
-/// Pane `id`'s selected transcript text ([`super::read::selection`]) quoted
-/// for a reply ([`quote`]), when its program has a docked composer (its
-/// focused editor sits in the dock, [`stencil_termview::Grid::set_caret`])
-/// and the selection lies outside the dock; `None` otherwise.
+/// Pane `id`'s selected transcript text as a Markdown quote for its composer.
 pub fn reply_quote(app: &Tern, id: u64) -> Option<String> {
+	Some(quote(&reply_selection(app, id)?))
+}
+
+/// Nonblank transcript text outside the dock, when pane `id` has a docked
+/// composer to receive a reply.
+pub(super) fn reply_selection(app: &Tern, id: u64) -> Option<String> {
 	let term = app.session.pane(id)?.term.as_ref()?;
 	let dock = app.stage.grid(&app.ui, id)?.dock();
 	let caret = app.stage.surfaces(id)?.editing(term)?.caret(&app.ui)?;
@@ -801,10 +804,10 @@ pub fn reply_quote(app: &Tern, id: u64) -> Option<String> {
 	if in_dock {
 		return None;
 	}
-	Some(quote(&super::read::selection(app, id)?)).filter(|q| !q.is_empty())
+	super::read::selection(app, id).filter(|text| !text.trim().is_empty())
 }
 
-/// The pane menu's Reply with Selection: pastes `quoted` ([`reply_quote`])
+/// Reply with Selection pastes `quoted` ([`reply_quote`])
 /// into pane `id`'s composer, where the program keeps it as its draft (with
 /// its own undo) without sending it, and gives the pane's grid the keys.
 /// A sleeping pane takes it into its draft here and wakes to take it over;

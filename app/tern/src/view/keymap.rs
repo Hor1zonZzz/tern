@@ -3154,8 +3154,10 @@ mod tests {
 			// Only while a composer holds a draft or the draft editor is
 			// open.
 			Action::Run(Command::EditDraft) => return (&[Place::Terminal], true),
-			// Only in a chat with a glance.
-			Action::Run(Command::FocusGlance) => return (&[Place::Terminal], true),
+			// Only in chats with a glance or replyable selection, respectively.
+			Action::Run(Command::FocusGlance | Command::ReplyWithSelection) => {
+				return (&[Place::Terminal], true);
+			},
 			Action::Run(Command::FocusAddress) => &[Place::Code, Place::Markdown, Place::Browser],
 			Action::Run(Command::InspectPage) => &[Place::Browser],
 			Action::Run(Command::InsertPath) => &[Place::Terminal, Place::Code, Place::Markdown],

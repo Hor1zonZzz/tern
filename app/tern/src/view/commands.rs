@@ -448,6 +448,9 @@ pub enum Command {
 	/// Paste the focused pane's selection into it.
 	#[key(label = "core.commands.paste_selection", icon = Icon::Doc)]
 	PasteSelection,
+	/// Quote the focused chat's selection in its composer without sending it.
+	#[key(label = "core.commands.reply_with_selection", icon = Icon::TextQuote)]
+	ReplyWithSelection,
 	/// Scroll to the previous prompt.
 	#[key(id = "previous_prompt", label = "core.commands.previous_prompt", icon = Icon::ChevUp)]
 	PromptUp,
@@ -1924,6 +1927,10 @@ impl Command {
 			// A column to hide: tabs down the side.
 			Self::Sidebar => vtabs::vertical(app),
 			Self::AgentInspector => super::inspector_dock::supported(app),
+			Self::ReplyWithSelection => app
+				.session
+				.focus_id()
+				.is_some_and(|id| super::composer::reply_selection(app, id).is_some()),
 			// The focused pane shows a chat with a prompt.
 			Self::ReplyStart => app
 				.session
@@ -2371,6 +2378,15 @@ impl Command {
 				if let (Some(text), Some(pane)) = (text, s.focus_id()) {
 					super::ask::paste(app, pane, &text, Vec::new());
 				}
+			},
+			Self::ReplyWithSelection => {
+				if let Some(id) = s.focus_id()
+					&& let Some(quoted) = super::composer::reply_quote(app, id)
+				{
+					palette::close(app);
+					super::composer::reply(app, id, &quoted);
+				}
+				return;
 			},
 			Self::Find => {
 				palette::close(app);

@@ -15,6 +15,10 @@ versions (`src/changelog.rs`).
 
 ### Added
 
+#### omp & agent chats
+
+- **Reply with Selection** is in the command palette and Settings › Keyboard. It quotes the selected chat text in the composer without sending it.
+
 #### Plugins
 
 - Text in native UI can be struck through in its own color with the `strike` style

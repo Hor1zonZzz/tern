@@ -656,7 +656,8 @@ fn editor_claim(mode: Mode, action: &Action) -> Option<bool> {
 			| Command::Copy
 			| Command::Paste
 			| Command::Find
-			| Command::ReplyStart,
+			| Command::ReplyStart
+			| Command::ReplyWithSelection,
 		) => false,
 		_ => return None,
 	})
@@ -795,6 +796,7 @@ fn applies_at(app: &Tern, here: &Here<'_>, action: &Action) -> bool {
 					| Command::PromptUp
 					| Command::PromptDown
 					| Command::ReplyStart
+					| Command::ReplyWithSelection
 			) | Action::FindStep(_)
 				| Action::Edge(_)
 				| Action::Edit(_)
@@ -851,6 +853,9 @@ fn applies_at(app: &Tern, here: &Here<'_>, action: &Action) -> bool {
 		Action::Run(Command::KeepQuick) => Command::KeepQuick.available(app),
 		// A terminal's own text: a field or editor keeps its select all.
 		Action::Run(Command::SelectAll) => grid,
+		Action::Run(Command::ReplyWithSelection) => {
+			grid && !here.over_stage && Command::ReplyWithSelection.available(app)
+		},
 		// Where a composer holds a draft, or in the draft editor (back to
 		// the composer); elsewhere ⌃G stays the program's or the view's.
 		Action::Run(Command::EditDraft) => super::draft::applies(app),

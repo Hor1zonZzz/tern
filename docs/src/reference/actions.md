@@ -22,7 +22,7 @@ from every loaded plugin.
 
 ## Commands
 
-Tern has 180 built-in commands. The id is what `tern.override`, `cx:command`, `tern.bind` and `settings.json` `keybinds` take; the label is the palette row. Ids with a `:` are one command per value (`layout:rail`, `layout:float`, …); each value is its own id, and the bare prefix (`layout`) is not a command.
+The id of a built-in command is what `tern.override`, `cx:command`, `tern.bind` and `settings.json` `keybinds` take; the label is the palette row. Ids with a `:` are one command per value (`layout:rail`, `layout:float`, …); each value is its own id, and the bare prefix (`layout`) is not a command.
 
 ```lua
 tern.override("split_right", function(cx)
@@ -147,6 +147,7 @@ Every command can be overridden. The override is consulted at the top of the com
 | `select_all` | Select all | ⌘A | Ctrl+Alt+Shift+A | In a terminal: its composer's text, else its whole scrollback and screen |
 | `paste` | Paste | ⌘V | Ctrl+Shift+V, Shift+Insert | On Apple keyboards ⌘V is also taken natively |
 | `paste_selection` | Paste selection | | Ctrl+Shift+S | |
+| `reply_with_selection` | Reply with Selection | | | Quotes selected transcript text in the focused chat's docked composer without sending it. Unbound by default |
 | `find` | Find in scrollback | ⌘F | Ctrl+Shift+F | In a browser block it finds on the page; PCs there also take Ctrl+F ([`browser.find`](#browser-blocks-browser)) |
 | `scroll_line_up` | Scroll up a line | | | |
 | `scroll_line_down` | Scroll down a line | | | |

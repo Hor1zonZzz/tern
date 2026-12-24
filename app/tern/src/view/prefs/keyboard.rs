@@ -1324,6 +1324,7 @@ const fn topic(command: Command) -> usize {
 		| Command::SelectAll
 		| Command::Paste
 		| Command::PasteSelection
+		| Command::ReplyWithSelection
 		| Command::Find
 		| Command::LineUp
 		| Command::LineDown

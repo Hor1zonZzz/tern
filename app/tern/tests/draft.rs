@@ -147,6 +147,76 @@ fn typing_right_after_select_all_replaces_the_whole_draft() {
 	assert_eq!(edit["text"], "k", "the first key replaces the selection: {edit}");
 }
 
+/// Records the input the focused chat would receive.
+#[derive(Debug, PartialEq, Eq)]
+enum ReplyInput {
+	Key(Vec<u8>),
+	Paste(String),
+}
+
+struct ReplyRecorder(flume::Sender<ReplyInput>);
+
+impl stencil_term::DeferredInput for ReplyRecorder {
+	fn write(&mut self, bytes: &[u8]) {
+		self.0.send(ReplyInput::Key(bytes.to_vec())).unwrap();
+	}
+
+	fn paste(&mut self, text: &str, _: Vec<(String, Vec<u8>)>) {
+		self.0.send(ReplyInput::Paste(text.to_owned())).unwrap();
+	}
+}
+
+#[test]
+fn reply_with_selection_pastes_a_quote_from_a_shortcut_or_the_palette() {
+	let mut session = open_draft("reply-with-selection");
+	for line in [
+		"prefs search \"Reply with Selection\"",
+		r#"click ".pf-add[aria-label='Add a shortcut for Reply with Selection']""#,
+		"key F8",
+		"key Enter",
+		"prefs close",
+	] {
+		run(&mut session, line);
+	}
+	let (send, input) = flume::unbounded();
+	let app = session.app();
+	let pane = app.session.focus_id().unwrap();
+	app.stage
+		.grid_handle(pane)
+		.unwrap()
+		.with(&mut app.ui, |_, _, term| {
+			term
+				.unwrap()
+				.defer_input(Some(Box::new(ReplyRecorder(send))));
+		})
+		.unwrap();
+
+	let quoted = ReplyInput::Paste(String::from("> budget\n\n"));
+	for steps in [&["key F8"][..], &["palette", "type \">Reply with Selection\"", "key Enter"]] {
+		run(&mut session, "dblclick 250 264");
+		// Headless input lays out without a tick; the tick publishes shortcut
+		// context where a live window would have synced after the click.
+		run(&mut session, "wait 9");
+		assert_eq!(stencil_ui::input::selection_text(&session.app().ui), "budget");
+		for step in steps {
+			run(&mut session, step);
+		}
+		assert_eq!(input.try_iter().collect::<Vec<_>>(), std::slice::from_ref(&quoted), "{steps:?}");
+		let state = state(&mut session);
+		assert!(state["focused_element"].to_string().contains("tv-input"), "{state}");
+	}
+
+	for line in ["click 800 400", "wait 9", "key F8", "key Meta+a", "key F8"] {
+		run(&mut session, line);
+	}
+	// The shortcut reaches the program both without a selection and with
+	// only the draft itself selected.
+	assert_eq!(input.try_iter().collect::<Vec<_>>(), [
+		ReplyInput::Key(b"\x1b[19~".to_vec()),
+		ReplyInput::Key(b"\x1b[19~".to_vec())
+	]);
+}
+
 #[test]
 fn an_empty_chat_keeps_startup_notices_in_place_as_the_draft_grows() {
 	let dir = tempfile::tempdir().expect("scratch directory");
