@@ -777,3 +777,83 @@ fn lens_bar_selected_option_stays_legible_when_backdrop_flips() {
 		 {mdl_ic_bg:?}"
 	);
 }
+
+/// A see-through window over the desktop that hides its text best: white
+/// behind a dark theme, black behind a light one.
+#[cfg(native)]
+#[test]
+fn side_tabs_read_over_any_desktop_at_every_opacity() {
+	use stencil_ui::{
+		Preferences,
+		color::{Rgb8, Rgba8},
+		css::Property,
+		gfx::{Gpu, Renderer},
+	};
+
+	use super::Tern;
+	use crate::{
+		session::Session,
+		settings::{Settings, TabOrientation, ThemePref},
+	};
+
+	const SIZE: (u32, u32) = (900, 600);
+	let over = |top: Rgba8, desktop: u8| {
+		let a = f32::from(top.a()) / 255.0;
+		let [r, g, b] = top.rgb().0.map(|c| {
+			f32::from(c)
+				.mul_add(a, f32::from(desktop) * (1.0 - a))
+				.round() as u8
+		});
+		Rgb8::new(r, g, b)
+	};
+
+	let gpu = Gpu::new().expect("GPU");
+	let mut renderer = Renderer::new(&gpu);
+	let mut app = Tern::new(Session::new(
+		Settings { tabs: TabOrientation::Vertical, ..Settings::default() },
+		std::env::temp_dir(),
+		true,
+	));
+	stencil_kit::set_glass(&mut app.ui);
+	app.ui.set_viewport(SIZE.0 as f32, SIZE.1 as f32, 1.0);
+	app.render();
+
+	let mut now = 0.0;
+	for (appearance, desktop) in [(ThemePref::Dark, 255), (ThemePref::Light, 0)] {
+		app.session.set_appearance(appearance);
+		app.apply_theme(false);
+		for increase_contrast in [false, true] {
+			let preferences = app.ui.preferences();
+			app.ui
+				.set_preferences(Preferences { increase_contrast, ..preferences });
+			for opacity in [0, 35, 60, 100] {
+				app.session.settings.opacity = opacity;
+				super::picker::sync_style(&mut app);
+				for _ in 0..3 {
+					now += 500.0;
+					app.ui.update(now);
+				}
+				let clear = app.ui.canvas_color();
+				app.ui.scene(&gpu, &mut renderer);
+				let (scene, glyphs) = app.ui.last_frame();
+				let frame = renderer.render_to_image(&gpu, scene, glyphs, SIZE.0, SIZE.1, 1.0, clear);
+
+				let mut labels = app.ui.query_all("#sidebar .lbl").unwrap();
+				labels.retain(|&label| app.ui.rect(label).raw().w > 0.0);
+				assert!(labels.len() >= 2, "the session and its tab: {}", labels.len());
+				for label in labels {
+					let at = app.ui.rect(label).raw();
+					let beside = frame.pixel(at.x as u32 - 3, at.center().y as u32);
+					let ground = over(beside, desktop);
+					let ink = app.ui.node(label).style().computed.color(Property::Color);
+					let contrast = ink.to_rgba8().rgb().contrast(ground);
+					assert!(
+						contrast >= 4.5,
+						"{appearance:?} at {opacity} %, more contrast {increase_contrast}: \
+						 {contrast:.2}:1 ({ink:?} on {ground:?})"
+					);
+				}
+			}
+		}
+	}
+}

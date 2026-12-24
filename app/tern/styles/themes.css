@@ -213,6 +213,25 @@
 			--bg-2: rgb(from var(--tn-bg-2) r g b/var(--tn-page-a));
 			--topbar-bg: transparent;
 			--bg-3: rgb(from var(--tv-bg) r g b/var(--tn-panel-a));
+			/* what sits on the page itself has only the page between its text and the desktop: its inks
+     are the theme's, stronger where a bright (dark) desktop would wash them out (src/themes.rs
+     glass_page). A bar on its own glass or ink (float, dock) sets its own inside */
+			#tabbar,
+			#sidebar,
+			#widgetbar {
+				--t1: var(--tn-page-t1);
+				--t2: var(--tn-page-t2);
+				--t3: var(--tn-page-t3);
+				--t4: var(--tn-page-t4);
+				color: var(--t1);
+				/* Increase Contrast's grays are picked for opaque surfaces */
+				@media (prefers-contrast: more) {
+					--t1: light-dark(#000, #fff);
+					--t2: var(--t1);
+					--t3: var(--t1);
+					--t4: var(--t1);
+				}
+			}
 		}
 		/* the kit's blue ambient glow is its own brand, not the theme's */
 		#ambient {

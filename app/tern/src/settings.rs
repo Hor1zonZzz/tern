@@ -786,8 +786,9 @@ pub struct Settings {
 	pub material:                Material,
 	/// How much of the terminal's background covers the desktop through
 	/// glass, 0–100 %: the dark panel's alpha, the light panel's halfway
-	/// to opaque, the page's in step
-	/// (`view::picker::glass_alpha`).
+	/// to opaque, the page's in step (`view::picker::glass_alpha`) but
+	/// never so clear that a desktop hides the text on it
+	/// ([`crate::themes::Variant::glass_page`]).
 	pub opacity:                 u8 = DEFAULT_OPACITY,
 	/// How much each pane's background covers what lies behind it through
 	/// glass, 0–100 %, apart from the window's [`Self::opacity`] (the pane

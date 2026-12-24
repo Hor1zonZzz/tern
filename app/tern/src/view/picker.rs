@@ -81,6 +81,7 @@ use stencil_kit::{
 use stencil_textbuf::fuzzy::fuzzy;
 use stencil_ui::{
 	Document, Event, InlineStyle, Key, NodeId, Tag,
+	color::Rgba,
 	css::{Length, Property as P, Transform},
 	ui,
 };
@@ -537,7 +538,9 @@ pub(super) fn sync_colors(app: &mut Tern) {
 /// `mat-glass`/`mat-clear`/`mat-solid` (solid takes `glass` off, so the kit
 /// paints its opaque surfaces over the window's material),
 /// `dense-compact`/`dense-islands` (`styles/style.css`), the glass's alpha
-/// for the opacity (`--tn-panel-a`/`--tn-page-a`, `styles/themes.css`),
+/// for the opacity (`--tn-panel-a`/`--tn-page-a`, `styles/themes.css`), the
+/// page's raised, and the text on it relit (`--tn-page-t1` … `--tn-page-t4`),
+/// to read over any desktop ([`Variant::glass_page`](crate::themes::Variant::glass_page)),
 /// floating glass's frost, 0–1 (`--glass-frost`), and the pane cards' gaps
 /// (`--tn-pane-gap`/`--tn-edge-gap`, `styles/layouts.css`).
 /// The window's backdrop follows through `Doc::backdrop` (`view::window`).
@@ -564,7 +567,15 @@ pub fn sync_style(app: &mut Tern) {
 	ui.toggle_class(html, "mat-solid", material == Material::Solid);
 	ui.toggle_class(html, "dense-islands", islands);
 	ui.toggle_class(html, "dense-compact", !islands);
-	let (panel, page) = glass_alpha(alpha.0, alpha.1);
+	let (panel, mut page) = glass_alpha(alpha.0, alpha.1);
+	if let Some(look) = &app.tint {
+		let glass = look.glass_page(page);
+		page = glass.alpha;
+		let mut style = ui.style(html);
+		for (name, ink) in PAGE_INKS.into_iter().zip(glass.inks) {
+			style.var(name, Rgba::from(ink.opaque()));
+		}
+	}
 	ui.toggle_class(html, "pane-a", pane.is_some());
 	ui.style(html)
 		.var("--tn-panel-a", panel)
@@ -574,6 +585,10 @@ pub fn sync_style(app: &mut Tern) {
 		.var("--tn-pane-gap", Length::Px(f32::from(gaps.pane)))
 		.var("--tn-edge-gap", Length::Px(f32::from(gaps.edge)));
 }
+
+/// The text tiers of what sits on a see-through window's page
+/// (`styles/themes.css`).
+const PAGE_INKS: [&str; 4] = ["--tn-page-t1", "--tn-page-t2", "--tn-page-t3", "--tn-page-t4"];
 
 /// The glass's panel and page alpha for `opacity` (%) in the dark or light
 /// appearance. Dark takes the opacity as is (black at .6); light

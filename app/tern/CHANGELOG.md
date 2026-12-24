@@ -48,6 +48,7 @@ versions (`src/changelog.rs`).
 - Dock layout: the Notification Center slid in from the right edge, then opened again from the bell, and slid away when closed
 - Settings › Agents offered Hibernate idle panes where panes cannot hibernate, and could hide Wake on typing in a browser
 - Search command views could show missing results or wrong counts for commands like `rg -efoo` or `grep -nC 2`
+- Tab names, session names and the title bar washed out on see-through windows over a bright desktop, or a dark one in light themes
 - Floating controls and the Native or Raw choice over a command view could be hard to read on a contrasting background
 - Usage widgets had no provider logo in many languages, and said that omp isn't installed in English whatever Tern's language
 - In Files, AltGr+N opened New File instead of typing its character
