@@ -1036,8 +1036,8 @@ impl PrefsModel for TernPrefsModel {
 		self
 			.hosts
 			.iter()
-			.find(|h| h.id == id)
-			.map(|h| h.name.clone())
+			.any(|h| h.id == id)
+			.then(|| stencil_i18n::tr!("stage.hosts.host_details").into_owned())
 	}
 
 	fn leave_subpage(&mut self, _doc: &mut Document) {

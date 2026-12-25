@@ -533,17 +533,17 @@ fn scan(app: &mut Tern) {
 // ------------------------------------------------------------------ a host's
 // page
 
+fn actions(doc: &mut Document, prefs: kit::Prefs) -> NodeId {
+	let rows = section(doc, prefs, "");
+	doc.add_class(rows, "tn-hp-actions");
+	rows
+}
+
 /// Host `snap`'s page.
 fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &HostSnapshot) {
 	let id = snap.id;
 	let item = Item::from_snapshot(snap);
 	let card = status(doc, prefs, &item);
-	if let Some(identity) = &item.identity {
-		let rows = section(doc, prefs, &stencil_i18n::tr!("prefs.host.signed_in_as"));
-		let who = doc.create(Tag::Div);
-		doc.append(rows, who);
-		ui!(patch doc, who => <div class="pf-row tn-hp-who">{identity.clone()}</div>);
-	}
 	if !snap.attached_here.is_empty() {
 		let rows = section(doc, prefs, &stencil_i18n::tr!("prefs.host.also_attached_here"));
 		for (name, chain, since) in &snap.attached_here {
@@ -565,26 +565,20 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 			);
 		}
 	}
-	let rows = section(doc, prefs, &item.name);
-	let connected = item.state == HostState::Connected;
-	Row::new(stencil_i18n::tr!(
-		"prefs.host.new_session_on_name",
-		name = stencil_i18n::Arg::display(&(item.name))
-	))
-	.icon(Icon::Plus)
-	.tall()
-	.disabled(!connected)
-	.on_click(move |doc| {
-		crate::view::defer(doc, move |app| {
-			app.session.new_space_on(id, None);
-			super::close(app);
-			app.render();
-		});
-	})
-	.mount(doc, rows);
+	let rows = actions(doc, prefs);
+	Row::new(tr!("phone.hosts.new_session"))
+		.icon(Icon::Plus)
+		.disabled(item.state != HostState::Connected)
+		.on_click(move |doc| {
+			crate::view::defer(doc, move |app| {
+				app.session.new_space_on(id, None);
+				super::close(app);
+				app.render();
+			});
+		})
+		.mount(doc, rows);
 	Row::new(stencil_i18n::tr!("prefs.host.switch_host"))
 		.icon(Icon::Swap)
-		.tall()
 		.chevron()
 		.on_click(|doc| {
 			crate::view::defer(doc, |app| {
@@ -597,14 +591,13 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 	if snap.update_offered.is_some() {
 		Row::new(stencil_i18n::tr!("prefs.host.update_tern"))
 			.icon(Icon::Download)
-			.tall()
 			.on_click(move |doc| {
 				crate::view::defer(doc, move |app| hostview::update::start(app, id));
 			})
 			.mount(doc, rows);
 	}
 	if !item.local {
-		let rows = section(doc, prefs, "");
+		let rows = actions(doc, prefs);
 		#[cfg(native)]
 		{
 			let anchor = Rc::new(Cell::new(NodeId::default()));
@@ -657,27 +650,22 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 		if item.changed.is_some() {
 			Row::new(stencil_i18n::tr!("prefs.host.trust_new_key"))
 				.icon(Icon::Lock)
-				.tall()
 				.key("retrust")
 				.on_click(move |doc| crate::view::defer(doc, move |app| confirm_retrust(app, id)))
 				.mount(doc, rows);
 		}
+		let rows = actions(doc, prefs);
 		Row::new(stencil_i18n::tr!("prefs.host.disconnect_2"))
 			.icon(Icon::Plug)
-			.tall()
 			.key("disconnect")
 			.on_click(move |doc| crate::view::defer(doc, move |app| confirm_disconnect(app, id)))
 			.mount(doc, rows);
-		Row::new(stencil_i18n::tr!(
-			"prefs.host.forget_name",
-			name = stencil_i18n::Arg::display(&(item.name))
-		))
-		.icon(Icon::Trash)
-		.tall()
-		.destructive()
-		.key("forget")
-		.on_click(move |doc| crate::view::defer(doc, move |app| confirm_forget(app, id)))
-		.mount(doc, rows);
+		Row::new(tr!("prefs.host.forget_ellipsis"))
+			.icon(Icon::Trash)
+			.destructive()
+			.key("forget")
+			.on_click(move |doc| crate::view::defer(doc, move |app| confirm_forget(app, id)))
+			.mount(doc, rows);
 	}
 	if item.state.retryable() {
 		let Some(page) = doc.parent(card).and_then(|sec| doc.parent(sec)) else {
@@ -700,19 +688,17 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 	}
 }
 
-/// The status card: dot, the connection in words, the whole error
+/// Host and status, expandable connection details, the whole error
 /// (selectable) with Copy error, and what it is doing about it; returns its
 /// section's rows.
 fn status(doc: &mut Document, prefs: kit::Prefs, item: &Item) -> NodeId {
 	let (title, error, meta) = match &item.state {
 		HostState::Connected => (
-			stencil_i18n::tr!("prefs.host.connected"),
+			tr!("prefs.host.connected"),
 			None,
-			Some(if item.local {
-				crate::session::hosts::this_machine_label().into_owned()
-			} else {
-				item.address.clone()
-			}),
+			item
+				.local
+				.then(|| crate::session::hosts::this_machine_label().into_owned()),
 		),
 		HostState::Connecting | HostState::Resuming => {
 			(stencil_i18n::tr!("prefs.host.connecting"), None, None)
@@ -737,29 +723,67 @@ fn status(doc: &mut Document, prefs: kit::Prefs, item: &Item) -> NodeId {
 			),
 		),
 	};
-	let rows = section(doc, prefs, &stencil_i18n::tr!("prefs.host.connection"));
-	let mut dot = NodeId::default();
+	let rows = section(doc, prefs, "");
 	let card = doc.create(Tag::Div);
 	doc.append(rows, card);
-	ui!(patch doc, card =>
-		<div class="pf-row tn-hp-card">
-			<div class="tn-hp-st"><span ref={&mut dot} aria-hidden="true"/><span class="tn-hp-stt">{title}</span></div>
+	doc.add_class(card, "tn-hp-card");
+	let details = !item.address.is_empty() || item.identity.is_some();
+	let head = doc.create(if details { Tag::Button } else { Tag::Div });
+	doc.append(card, head);
+	doc.add_class(head, "tn-hp-head");
+	let summary = doc.create(Tag::Div);
+	doc.append(head, summary);
+	ui!(patch doc, summary =>
+		<div class="tn-hp-summary">
+			<div class="tn-hp-name">{item.name.clone()}</div>
+			<div class="tn-hp-st">{title}</div>
 		</div>
 	);
-	crate::view::hosts::set_dot(doc, dot, &item.state);
+	if details {
+		doc.set_attr(head, "aria-expanded", "false");
+		doc.on(head, EventKind::Click, |doc: &mut Document, ev| {
+			let open = doc
+				.attr(ev.current, "aria-expanded")
+				.and_then(|v| v.text())
+				.is_some_and(|v| v == "true");
+			doc.set_attr(ev.current, "aria-expanded", (!open).to_string());
+		});
+		let chev = doc.create(Tag::Span);
+		doc.append(head, chev);
+		ui!(patch doc, chev => <span class="tn-hp-chevron" aria-hidden="true"><i:chev-r/></span>);
+		let body = doc.create(Tag::Div);
+		doc.append(card, body);
+		doc.add_class(body, "tn-hp-details");
+		let mut field = |label: &str, value: &str| {
+			let row = doc.create(Tag::Div);
+			doc.append(body, row);
+			ui!(patch doc, row =>
+				<div class="tn-hp-field">
+					<div class="tn-hp-key">{label.to_owned()}</div>
+					<div class="tn-hp-value">{value.to_owned()}</div>
+				</div>
+			);
+		};
+		if !item.address.is_empty() {
+			field(&tr!("stage.hosts.host_address"), &item.address);
+		}
+		if let Some(identity) = &item.identity {
+			field(&tr!("prefs.host.signed_in_as"), identity);
+		}
+	}
 	if let Some(error) = &error {
 		let err_el = doc.create(Tag::Div);
 		doc.append(card, err_el);
 		ui!(patch doc, err_el => <div class="tn-hp-err">{error.clone()}</div>);
 	}
 	if let Some(meta) = meta {
-		let mut text = NodeId::default();
-		let meta_el = doc.create(Tag::Div);
-		doc.append(card, meta_el);
-		ui!(patch doc, meta_el => <div class="tn-hp-meta"><i:clock/><span ref={&mut text}>{meta}</span></div>);
+		let text = doc.create(Tag::Div);
+		doc.append(card, text);
+		doc.add_class(text, "tn-hp-meta");
 		if let HostState::Reconnecting { attempt, .. } = item.state {
-			doc.add_class(text, "tn-hp-retry");
 			start_countdown(doc, prefs.root(), text, attempt, item.retry_at);
+		} else {
+			doc.set_text(text, &meta);
 		}
 	}
 	if let Some(error) = error {
@@ -782,7 +806,7 @@ fn status(doc: &mut Document, prefs: kit::Prefs, item: &Item) -> NodeId {
 /// (stored on the sheet root).
 #[derive(Default)]
 struct Countdown {
-	/// The status card's line it rewrites (`.tn-hp-retry`).
+	/// The status card's line it rewrites.
 	text:    Option<NodeId>,
 	/// The attempt the link reported.
 	attempt: u32,
@@ -847,14 +871,8 @@ fn tick(doc: &mut Document, root: NodeId) {
 	}) else {
 		return;
 	};
-	let live = doc
-		.query_all(".tn-hp-retry")
-		.unwrap_or_default()
-		.contains(&text);
-	if !live {
-		doc.set_state(root, Countdown::default());
-		return;
-	}
+	// The first tick runs before the page is attached. Later ticks are
+	// scoped to the text node.
 	let left = due.map(|due| due - doc.now);
 	doc.set_text(text, &retrying(attempt, left));
 	let Some(left) = left.filter(|&ms| ms > 0.0) else {
@@ -1139,7 +1157,7 @@ mod tests {
 	#[test]
 	fn a_phone_host_page_wraps_a_long_address_and_stacks_its_actions() {
 		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
-		app.ui.set_viewport(390.0, 844.0, 3.0);
+		app.ui.set_viewport(320.0, 694.0, 3.0);
 		crate::view::phone::Script::Phone(None)
 			.run(&mut app)
 			.expect("the phone shell");
@@ -1163,20 +1181,31 @@ mod tests {
 				.map(|node| app.ui.rect(node).raw())
 				.collect::<Vec<_>>()
 		};
+		let closed = rects(&mut app, ".tn-hp-card")[0];
+		let name = rects(&mut app, ".tn-hp-name")[0];
+		assert!(name.h > 30.0 && name.max().x <= closed.max().x, "name wraps: {name:?}");
+		let head = app.ui.query_all(".tn-hp-head").unwrap()[0];
+		assert!(app.ui.click(head));
+		app.ui.update(2300.0);
 		let card = rects(&mut app, ".tn-hp-card")[0];
-		let address = rects(&mut app, ".tn-hp-meta")[0];
+		let address = rects(&mut app, ".tn-hp-value")[0];
 		assert!(
-			address.max().x <= card.max().x && address.max().y <= card.max().y,
-			"the address {address:?} stays in its card {card:?}"
+			address.h > 30.0 && address.max().x <= card.max().x && address.max().y <= card.max().y,
+			"the address {address:?} wraps in its card {card:?}"
 		);
-
-		let headings = rects(&mut app, ".pf-doc .pf-sec-t:not(:empty)");
-		let [connection, name] = [headings[0], *headings.last().expect("the name's heading")];
-		assert!(name.h > connection.h, "the name {name:?} wraps under {connection:?}");
+		assert!(card.h >= closed.h + address.h);
+		assert!(app.ui.click(head));
+		app.ui.update(2600.0);
+		assert_eq!(rects(&mut app, ".tn-hp-card")[0].h, closed.h);
 
 		let rows = rects(&mut app, ".pf-doc .ps-row");
 		assert!(rows.len() >= 7, "every action shows: {rows:?}");
-		assert!(rows.iter().all(|row| row.w >= card.w - 1.0), "full-width rows: {rows:?}");
+		assert!(
+			rows
+				.iter()
+				.all(|row| row.w >= card.w - 1.0 && row.h >= 44.0),
+			"full-width touch targets: {rows:?}"
+		);
 		assert!(
 			rows.array_windows().all(|[a, b]| b.y >= a.max().y - 0.5),
 			"rows stack without overlap: {rows:?}"

@@ -1,0 +1,9 @@
+# A working chat with multiple jobs. Their names, latest output and elapsed
+# times remain readable without activity dots around the folded composer.
+size 390 844 3
+phone
+home-indicator 34
+ready
+surface-play "goldens/fixtures/fleet-jobs.jsonl" until 1
+wait 700
+shot phone-chat-jobs

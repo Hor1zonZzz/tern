@@ -13,6 +13,19 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Changed
+
+#### iOS & Android
+
+- The keyboard toolbar keeps Control, Paste and Hide in reach. Swipe through shortcuts or tap the arrows to move the cursor.
+- In omp, the current turn and running tasks no longer repeat their status with dots. Hold the scroll bar to see turn marks.
+
+### Fixed
+
+#### iOS & Android
+
+- Settings › Hosts shows the full host name above separate action rows. Tap the status to see the address and sign-in identity.
+
 ## 1.0.4
 
 ### Added
