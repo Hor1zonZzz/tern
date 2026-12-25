@@ -638,10 +638,6 @@
 				font: 15px/1 var(--sans);
 				color: var(--t2);
 			}
-			[data-role='omp.working'] :is(.sf-shimmer, [data-role='omp.working.label']) {
-				font: 15px/24px var(--sans);
-				letter-spacing: -0.003em;
-			}
 			&.sf-busy > .sf-caption-name,
 			&.sf-busy .sf-caption-draft > span,
 			&.sf-drafted > .sf-caption-name {
@@ -658,41 +654,36 @@
 			gap: 0 8px;
 			height: 32px;
 			margin-top: -16px;
-			> .sf-col[data-role='omp.hud.status'],
-			.sf-row[data-role='omp.working'] {
+			> .sf-col[data-role='omp.hud.status'] {
 				display: contents;
 			}
-			.sf-row[data-role='omp.working']
+			.sf-row[data-role='omp.working'] {
+				display: contents;
 				> :not(.sf-spinner, .sf-elapsed, .sf-shimmer, [data-role='omp.working.label']) {
-				display: none;
-			}
-			.sf-row[data-role='omp.working'] > .sf-spinner {
-				grid-column: 1;
-				grid-row: 1 / 3;
-				align-self: center;
-			}
-			.sf-row[data-role='omp.working'] > :is(.sf-shimmer, [data-role='omp.working.label']) {
-				grid-column: 2 / 4;
-				grid-row: 1;
-				display: block;
-				min-width: 0;
-				overflow: hidden;
-				text-overflow: ellipsis;
-				white-space: nowrap;
-				font: 500 14px/18px var(--sans);
+					display: none;
+				}
+				> .sf-spinner {
+					grid-column: 1;
+					grid-row: 1 / 3;
+				}
+				> :is(.sf-shimmer, [data-role='omp.working.label']) {
+					grid-column: 2 / 4;
+					grid-row: 1;
+					display: block;
+					font: 500 14px/18px var(--sans);
+				}
+				> .sf-elapsed {
+					grid-column: 2;
+					color: var(--t3);
+					-stencil-vibrancy: secondary;
+				}
 			}
 			.sf-row[data-role='omp.working'] > .sf-elapsed,
 			> .sf-text[data-role='omp.composer.usage'] {
 				grid-row: 2;
-				align-self: center;
 				font: 400 12px/14px var(--sans);
 				font-variant-numeric: tabular-nums;
 				white-space: nowrap;
-			}
-			.sf-row[data-role='omp.working'] > .sf-elapsed {
-				grid-column: 2;
-				color: var(--t3);
-				-stencil-vibrancy: secondary;
 			}
 			> [data-role='omp.composer.usage'] {
 				grid-column: 3;
@@ -715,9 +706,7 @@
 		.sf-chat-reader [data-role='omp.composer.usage'] {
 			font-size: 11px;
 		}
-		/* the context meter keeps its look (the line on the composer's top edge, its share and window
-		   over it); folded, the pill under it is the target (a tap unfolds it), so a finger passes
-		   through the meter */
+		/* Folded, a tap on the context track opens the composer beneath it. */
 		.sf-chat-reader.sf-folded .sf-meter[data-role='omp.composer.context'] {
 			pointer-events: none;
 		}

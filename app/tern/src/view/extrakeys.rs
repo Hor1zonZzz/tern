@@ -160,6 +160,7 @@ struct Finger {
 	/// The cap.
 	cap: usize,
 	/// Where it landed (viewport px).
+	x:   f32,
 	y:   f32,
 }
 
@@ -409,7 +410,7 @@ fn mount_cap(ui: &mut Document, row: NodeId, i: usize) -> (NodeId, Option<(NodeI
 	);
 	ui.on_event(cap, EventKind::PointerDown, move |doc, ev: &mut Event| {
 		if SWIPES[i].is_some() {
-			doc.set_state(row, Finger { cap: i, y: ev.y });
+			doc.set_state(row, Finger { cap: i, x: ev.x, y: ev.y });
 		} else {
 			doc.take_state::<Finger>(row);
 		}
@@ -417,10 +418,18 @@ fn mount_cap(ui: &mut Document, row: NodeId, i: usize) -> (NodeId, Option<(NodeI
 	});
 	if let Some(swipe) = SWIPES[i] {
 		ui.on_event(cap, EventKind::PointerMove, move |doc, ev: &mut Event| {
-			if doc
-				.state::<Finger>(row)
-				.is_some_and(|p| p.cap == i && p.y - ev.y >= SWIPE_PX)
-			{
+			let Some(start) = doc.state::<Finger>(row).filter(|p| p.cap == i) else {
+				return;
+			};
+			let dx = (ev.x - start.x).abs();
+			let up = start.y - ev.y;
+			// A row that fits cannot start a horizontal pan, so a drag
+			// there sends moves instead of PointerCancel.
+			if dx.max(up.abs()) > doc.host_config().tuning.touch_slop && dx >= up {
+				doc.take_state::<Finger>(row);
+				doc.deny_click();
+				super::defer(doc, cancel_hold);
+			} else if up >= SWIPE_PX {
 				// Deny the click during dispatch, before a queued lift can
 				// produce the arrow as well as the page key.
 				doc.take_state::<Finger>(row);
@@ -457,28 +466,26 @@ fn mount_cap(ui: &mut Document, row: NodeId, i: usize) -> (NodeId, Option<(NodeI
 	}
 	let label = ui.create(Tag::Span);
 	ui.append(cap, label);
+	ui.add_class(label, "ek-l");
 	let icon = match face.does {
 		Does::Paste => Some(Icon::Clipboard),
 		Does::Press(Key::Enter) => Some(Icon::CornerDownLeft),
 		Does::HideKeyboard => Some(Icon::Keyboard),
-		_ => None,
-	};
-	if let Some(icon) = icon {
-		ui.add_class(cap, "ek-nc");
-		ui.add_class(label, "ek-l");
-		stencil_kit::decorative_icon(ui, icon, label);
-		return (cap, None);
-	}
-	ui.add_class(label, "ek-l");
-	let arrow = match face.does {
 		Does::Press(Key::Left) => Some(Icon::ArrowLeft),
 		Does::Press(Key::Down) => Some(Icon::ArrowDown),
 		Does::Press(Key::Up) => Some(Icon::ArrowUp),
 		Does::Press(Key::Right) => Some(Icon::ArrowRight),
 		_ => None,
 	};
-	if let Some(icon) = arrow {
-		ui.add_class(cap, "ek-arrow");
+	if let Some(icon) = icon {
+		ui.add_class(
+			cap,
+			if SWIPES[i].is_some() {
+				"ek-arrow"
+			} else {
+				"ek-nc"
+			},
+		);
 		stencil_kit::decorative_icon(ui, icon, label);
 	} else {
 		ui.set_text(label, face.label);
@@ -525,9 +532,11 @@ pub fn sync(app: &mut Tern, typing: bool, chat: bool) {
 		let panel = app.regions.panel;
 		app.ui.toggle_class(panel, "ph-keys", shown);
 		if !shown {
-			app.ui
-				.take_state::<Finger>(app.phone_ui.softkeys.extra.middle);
-			show_arrows(&mut app.ui, &app.phone_ui.softkeys.extra, false);
+			let extra = &app.phone_ui.softkeys.extra;
+			app.ui.take_state::<Finger>(extra.middle);
+			if extra.order.as_slice() == RowKey::ALL {
+				show_arrows(&mut app.ui, extra, false);
+			}
 			cancel_hold(app);
 			let look = &mut app.phone_ui.softkeys.extra.look;
 			look.held = Held::default();
@@ -1070,6 +1079,25 @@ mod tests {
 		app.drain_deferred();
 		assert!(!app.phone_ui.softkeys.extra.shown);
 		assert_ne!(app.ui.focused(), Some(input));
+
+		// Reopening a wide custom strip should leave the same keys in reach.
+		app.session.settings.key_row = RowKey::ALL.into_iter().rev().collect();
+		app.ui.focus(input);
+		super::super::softkeys::resume(&mut app, true);
+		app.render();
+		app.ui.update(500.0);
+		let middle = app.phone_ui.softkeys.extra.middle;
+		let end = app.ui.max_scroll(middle).x;
+		assert!(end > 0.0);
+		app.ui.set_scroll(middle, end, 0.0);
+		super::super::softkeys::resume(&mut app, false);
+		app.render();
+		app.ui.update(1000.0);
+		app.ui.focus(input);
+		super::super::softkeys::resume(&mut app, true);
+		app.render();
+		app.ui.update(1500.0);
+		assert_eq!(app.ui.node(middle).scroll.x, end);
 	}
 
 	/// Swiping up on an arrow presses its page key at a prompt and in a
@@ -1137,6 +1165,31 @@ mod tests {
 		swipe(&mut app, 4, 24.0);
 		swipe(&mut app, UP, 24.0);
 		swipe(&mut app, 7, SWIPE_PX / 4.0);
+		let at = app
+			.ui
+			.rect(app.phone_ui.softkeys.extra.caps[UP])
+			.raw()
+			.center();
+		let pointer = Pointer { kind: PointerType::Touch, id: 8, ..Pointer::MOUSE };
+		let (button, mods) = (PointerButton::Primary, Modifiers::default());
+		app.ui.handle_input(InputEvent::PointerDown {
+			x: at.x,
+			y: at.y,
+			button,
+			clicks: 1,
+			pointer,
+			mods,
+		});
+		app.drain_deferred();
+		let x = at.x + 32.0;
+		app.ui
+			.handle_input(InputEvent::PointerMove { x, y: at.y, pointer, mods });
+		app.drain_deferred();
+		app.ui.update(500.0 + HOLD_MS + 50.0);
+		app.drain_deferred();
+		app.ui
+			.handle_input(InputEvent::PointerUp { x, y: at.y, button, pointer, mods });
+		app.drain_deferred();
 		assert_eq!(
 			super::super::term_history::state(&app)["open"],
 			false,

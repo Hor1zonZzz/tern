@@ -24,12 +24,17 @@
 			}
 		}
 		.ek-main,
-		.ek-mine {
+		.ek-mine,
+		.ek-side,
+		.ek-symbols {
 			display: flex;
+			flex: none;
+		}
+		.ek-main,
+		.ek-mine {
 			width: 100%;
 			max-width: 600px;
 			height: 44px;
-			flex: none;
 			gap: 6px;
 			&[hidden] {
 				display: none;
@@ -38,15 +43,9 @@
 		.ek-side,
 		.ek-middle,
 		.ek-mine {
-			display: flex;
 			background: var(--fill-2);
 			border-radius: 18px;
 			overflow: hidden;
-		}
-		.ek-side,
-		.ek-symbols {
-			flex: none;
-			display: flex;
 		}
 		.ek-middle,
 		.ek-mine {
@@ -56,6 +55,7 @@
 			touch-action: pan-x;
 		}
 		.ek-middle {
+			display: flex;
 			flex: 1;
 		}
 		.ek-grouped:not(.ek-arrows) .ek-middle {
@@ -95,19 +95,12 @@
 				background-color: var(--accent-tint-strong);
 			}
 		}
-		.ek-main:not(.ek-grouped) {
-			.ek-side,
-			.ek-symbols {
-				display: none;
-			}
-			.ek-middle > .ek-k {
-				flex-grow: 1;
-			}
-		}
+		.ek-main:not(.ek-grouped) :is(.ek-side, .ek-symbols),
 		.ek-grouped:not(.ek-arrows) .ek-arrow,
 		.ek-grouped.ek-arrows .ek-middle > :not(.ek-arrow) {
 			display: none;
 		}
+		.ek-main:not(.ek-grouped) .ek-middle > .ek-k,
 		.ek-grouped.ek-arrows .ek-arrow {
 			flex-grow: 1;
 		}

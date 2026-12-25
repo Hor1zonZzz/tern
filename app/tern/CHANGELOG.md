@@ -18,8 +18,8 @@ versions (`src/changelog.rs`).
 #### iOS & Android
 
 - The keyboard toolbar keeps Control, Paste and Hide in reach. Swipe through shortcuts or tap the arrows to move the cursor.
-- In omp, the current turn and running tasks no longer repeat their status with dots. Hold the scroll bar to see turn marks.
-- While omp works, the task appears above the elapsed time and cost, so the numbers no longer crowd the task name.
+- In omp, hold the scroll bar to show and scrub through turns. Activity dots no longer repeat the current pane’s status.
+- While omp works, elapsed time and usage appear together below the task name.
 
 ### Fixed
 
@@ -30,8 +30,8 @@ versions (`src/changelog.rs`).
 #### iOS & Android
 
 - The keyboard toolbar keeps Control, Paste and Hide in reach. Swipe through shortcuts or tap the arrows to move the cursor.
-- In omp, the current turn and running tasks no longer repeat their status with dots. Hold the scroll bar to see turn marks.
-- While omp works, the task appears above the elapsed time and cost, so the numbers no longer crowd the task name.
+- In omp, hold the scroll bar to show and scrub through turns. Activity dots no longer repeat the current pane’s status.
+- While omp works, elapsed time and usage appear together below the task name.
 
 ## 1.0.6
 
