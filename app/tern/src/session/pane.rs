@@ -1010,7 +1010,7 @@ pub struct AgentTurn {
 	/// it up (working or blocked).
 	pub pending:            bool,
 	/// A window-owned agent prompt, handed to its program once input is ready.
-	pub prompt:             Option<String>,
+	pub prompt:             Option<crate::prompt::Queued>,
 	/// Why a queued prompt cannot be delivered; reported by agent list/wait.
 	pub error:              Option<String>,
 	/// Carly prompted the agent's turn, queued or under way. A user prompt or

@@ -373,6 +373,69 @@ fn commands_edit_the_structure_every_window_follows_and_drive_blocks() {
 	assert_eq!(blocks_of(&here), [json!(shell)], "{here:#}");
 }
 
+#[test]
+fn send_marks_only_opted_in_text_or_paste_and_does_not_press_enter() {
+	let d = daemon("send-mark");
+	let (_window, _) = connect(&d.socket);
+	let target = json_of(&d.socket, &[
+		"new",
+		"session",
+		"work",
+		"--json",
+		"--",
+		"/bin/sh",
+		"-c",
+		r#"stty -echo; echo ready; while IFS= read -r line; do printf '<%s>\n' "$line"; done"#,
+	])["block"]
+		.to_string();
+	let source =
+		json_of(&d.socket, &["new", "tab", "--json", "--", "sleep", "30"])["block"].to_string();
+	let capture = || ok(&d.socket, &["capture", &target]);
+	eventually("the prompt reader to start", || capture().contains("ready").then_some(()));
+	let send = |how, text| ok(&d.socket, &["send", &target, how, text]);
+	let enter = || send("keys", "Enter");
+
+	ok(&d.socket, &["send", &target, "text", "--mark-sender", ""]);
+	send("text", "plain ");
+	send("paste", "shell input");
+	enter();
+
+	let output = command(&d.socket, &["send", &target, "paste", "--mark-sender", "  delegating"])
+		.env("TERN_PANE_SOCKET", &d.socket)
+		.env("TERN_PANE", &source)
+		.output()
+		.expect("tern runs");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	send("text", " now");
+	enter();
+
+	let output = command(&d.socket, &["send", &target, "text", "--mark-sender", "from elsewhere"])
+		.env("TERN_PANE_SOCKET", d.socket.with_added_extension("elsewhere"))
+		.env("TERN_PANE", &source)
+		.output()
+		.expect("tern runs");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	let output = tern(&d.socket, &["send", &target, "keys", "Enter", "--mark-sender"]);
+	assert!(!output.status.success(), "marking a key must be refused");
+	enter();
+
+	let received = eventually("the prompt reader to get three lines", || {
+		let screen = capture();
+		(screen.lines().filter(|line| line.ends_with('>')).count() >= 3).then_some(screen)
+	});
+	assert_eq!(
+		received
+			.lines()
+			.filter(|l| l.starts_with('<'))
+			.collect::<Vec<_>>(),
+		[
+			"<plain shell input>",
+			&format!("<[tern-prompt:v1 {{\"kind\":\"block\",\"id\":\"{source}\"}}]   delegating now>"),
+			"<[tern-prompt:v1 {\"kind\":\"cli\"}] from elsewhere>",
+		]
+	);
+}
+
 /// A script connected to the daemon on `socket` for the first window,
 /// having loaded what runs there.
 fn script(socket: &Path) -> Script {

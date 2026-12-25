@@ -15,6 +15,8 @@ versions (`src/changelog.rs`).
 
 ### Added
 
+- Prompts sent by Carly or plugins now identify their sender, and scripts can opt in with `tern send --mark-sender`
+
 #### Plugins
 
 - Text in native UI can be struck through in its own color with the `strike` style

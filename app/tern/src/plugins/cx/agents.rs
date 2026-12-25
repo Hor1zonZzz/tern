@@ -398,7 +398,7 @@ impl UserData for AgentsCx<'_> {
 		methods.add_method("ask", |_, cx, (spec, text): (Value, String)| {
 			let mut app = borrow(&cx.app)?;
 			let id = resolve(&app, spec)?;
-			ops::ask(&mut app, id, &text, cx.caller.is_carly()).map_err(mlua::Error::runtime)
+			ops::ask(&mut app, id, &text, &cx.caller).map_err(mlua::Error::runtime)
 		});
 		methods.add_method("try_ask", |lua, cx, (spec, text): (Value, Value)| {
 			let Value::String(text) = text else {
@@ -417,8 +417,8 @@ impl UserData for AgentsCx<'_> {
 			{
 				return Err(not_agent());
 			}
-			let status = ops::try_ask(&mut app, id, &text, cx.caller.is_carly())
-				.map_err(mlua::Error::runtime)?;
+			let status =
+				ops::try_ask(&mut app, id, &text, &cx.caller).map_err(mlua::Error::runtime)?;
 			let result = lua.create_table_with_capacity(0, 1)?;
 			result.set("status", status)?;
 			Ok(result)
@@ -456,7 +456,7 @@ fn start_method<'a, M: UserDataMethods<AgentsCx<'a>>>(methods: &mut M) {
 			Some(Path::new(&cwd)),
 			Path::new(""),
 		);
-		let id = ops::start(&mut app, cwd, command, prompt, placement, cx.caller.is_carly())
+		let id = ops::start(&mut app, cwd, command, prompt, placement, Some(ops::sender(&cx.caller)))
 			.map_err(mlua::Error::runtime)?;
 		Ok(lua_id(id))
 	});
@@ -853,7 +853,7 @@ mod tests {
 		submit(&mut app, asking, "hello").expect("queued");
 		assert!(input.lock().is_empty(), "an asking composer takes no prompt");
 		let pane = app.session.pane(asking).expect("agent");
-		assert_eq!(pane.agent.prompt.as_deref(), Some("hello"));
+		assert_eq!(pane.agent.prompt.as_ref().map(|p| p.text.as_str()), Some("hello"));
 	}
 
 	#[test]
@@ -882,14 +882,18 @@ mod tests {
 		assert_eq!(content(doc, doc.get("r").expect("reply")), "streaming\nanswer");
 	}
 
-	fn event(prompt: &str) -> Vec<u8> {
+	fn event(prompt: &str, sender: Json) -> Vec<u8> {
 		format!(
 			"\x1b_tsp;e;{}\x1b\\",
 			json!({
-				"ev": "send", "sf": "s:1", "id": "k.line/input", "text": prompt
+				"ev": "send", "sf": "s:1", "id": "k.line/input", "text": prompt, "sender": sender
 			})
 		)
 		.into_bytes()
+	}
+
+	fn plugin_event(prompt: &str) -> Vec<u8> {
+		event(prompt, json!({"kind": "plugin", "id": "test"}))
 	}
 
 	fn feed(session: &mut Session, id: u64, bytes: &[u8]) {
@@ -951,7 +955,13 @@ mod tests {
 		drop(lua);
 		let id = app.session.focus_id().expect("agent");
 		assert_eq!(
-			app.session.pane(id).expect("agent").agent.prompt.as_deref(),
+			app.session
+				.pane(id)
+				.expect("agent")
+				.agent
+				.prompt
+				.as_ref()
+				.map(|p| p.text.as_str()),
 			Some("first\nsecond")
 		);
 		assert!(!poll(&mut app.session));
@@ -966,13 +976,13 @@ mod tests {
 		assert_ne!(editor.props().get("readonly").and_then(Json::as_bool), Some(true));
 		assert_ne!(editor.props().get("disabled").and_then(Json::as_bool), Some(true));
 		assert_eq!(editor.props().get("sendable").and_then(Json::as_bool), Some(false));
-		assert_eq!(pane.agent.prompt.as_deref(), Some("first\nsecond"));
+		assert_eq!(pane.agent.prompt.as_ref().map(|p| p.text.as_str()), Some("first\nsecond"));
 		assert!(pane.agent.pending && pane.agent.error.is_none());
 		sendability(&mut app.session, id, 100, true);
 		assert!(poll(&mut app.session));
-		assert_eq!(*input.lock(), event("first\nsecond"));
+		assert_eq!(*input.lock(), plugin_event("first\nsecond"));
 		assert!(!poll(&mut app.session));
-		assert_eq!(*input.lock(), event("first\nsecond"));
+		assert_eq!(*input.lock(), plugin_event("first\nsecond"));
 		assert!(app.session.pane(id).expect("agent").agent.prompt.is_none());
 		assert_eq!(state(app.session.pane(id).expect("agent")), "working");
 		assert!(
@@ -1014,7 +1024,13 @@ mod tests {
 		assert!(!poll(&mut app.session));
 		assert!(input.lock().is_empty());
 		assert_eq!(
-			app.session.pane(id).expect("agent").agent.prompt.as_deref(),
+			app.session
+				.pane(id)
+				.expect("agent")
+				.agent
+				.prompt
+				.as_ref()
+				.map(|p| p.text.as_str()),
 			Some("ask first\nask second")
 		);
 		feed(&mut app.session, id, b"\x1b]9;4;3\x07\x1b]9;4;0\x07");
@@ -1022,9 +1038,9 @@ mod tests {
 		assert!(app.session.pane(id).expect("agent").agent.pending);
 		editability(&mut app.session, id, 101, false);
 		assert!(poll(&mut app.session));
-		assert_eq!(*input.lock(), event("ask first\nask second"));
+		assert_eq!(*input.lock(), plugin_event("ask first\nask second"));
 		assert!(!poll(&mut app.session));
-		assert_eq!(*input.lock(), event("ask first\nask second"));
+		assert_eq!(*input.lock(), plugin_event("ask first\nask second"));
 		assert!(app.session.pane(id).expect("agent").agent.pending);
 		assert_eq!(state(app.session.pane(id).expect("agent")), "working");
 	}
@@ -1054,13 +1070,16 @@ mod tests {
 		assert!(!poll(&mut app.session));
 		assert!(input.lock().is_empty());
 		let pane = app.session.pane(id).expect("agent");
-		assert_eq!(pane.agent.prompt.as_deref(), Some("  ask first\nask second  "));
+		assert_eq!(
+			pane.agent.prompt.as_ref().map(|p| p.text.as_str()),
+			Some("  ask first\nask second  ")
+		);
 		assert!(pane.agent.pending && pane.agent.error.is_none());
 		sendability(&mut app.session, id, 100, true);
 		assert!(poll(&mut app.session));
-		assert_eq!(*input.lock(), event("  ask first\nask second  "));
+		assert_eq!(*input.lock(), plugin_event("  ask first\nask second  "));
 		assert!(!poll(&mut app.session));
-		assert_eq!(*input.lock(), event("  ask first\nask second  "));
+		assert_eq!(*input.lock(), plugin_event("  ask first\nask second  "));
 		let pane = app.session.pane(id).expect("agent");
 		assert!(pane.agent.prompt.is_none() && pane.agent.pending && pane.agent.error.is_none());
 		assert_eq!(state(pane), "working");
@@ -1079,7 +1098,7 @@ mod tests {
 				.contains("update omp")
 		);
 		let pane = app.session.pane_mut(id).expect("agent");
-		pane.agent.prompt = Some(String::from("start\nprompt"));
+		pane.agent.prompt = Some(crate::prompt::Queued::new("start\nprompt".into(), None));
 		pane.agent.pending = true;
 		assert!(poll(&mut app.session));
 		let pane = app.session.pane(id).expect("agent");
@@ -1091,7 +1110,7 @@ mod tests {
 				.expect("delivery error")
 				.contains("update omp")
 		);
-		assert_eq!(pane.agent.prompt.as_deref(), Some("start\nprompt"));
+		assert_eq!(pane.agent.prompt.as_ref().map(|p| p.text.as_str()), Some("start\nprompt"));
 		assert_eq!(state(pane), "waiting_input");
 		assert!(!poll(&mut app.session));
 		assert!(input.lock().is_empty());
@@ -1175,9 +1194,9 @@ mod tests {
 				"assert(cx.agents:try_ask(pane, 'too early').status == 'busy')",
 			);
 			let mut expected = if native {
-				event("  first\nsecond  ")
+				plugin_event("  first\nsecond  ")
 			} else {
-				b"  first\nsecond  \r".to_vec()
+				b"[tern-prompt:v1 {\"kind\":\"plugin\",\"id\":\"test\"}]   first\nsecond  \r".to_vec()
 			};
 			assert_eq!(*input.lock(), expected);
 
@@ -1196,9 +1215,9 @@ mod tests {
 			assert!(pane.agent.carly_turn && pane.agent.pending && pane.agent.prompt.is_none());
 			assert!(!poll(&mut app.session));
 			if native {
-				expected.extend(event("next"));
+				expected.extend(event("next", json!({"kind":"carly"})));
 			} else {
-				expected.extend_from_slice(b"next\r");
+				expected.extend_from_slice(b"[tern-prompt:v1 {\"kind\":\"carly\"}] next\r");
 			}
 			assert_eq!(*input.lock(), expected);
 		}
@@ -1264,7 +1283,7 @@ mod tests {
 		assert!(poll(&mut app.session));
 		agent_lua(&lua, &mut app, &plugin, errors);
 		let pane = app.session.pane_mut(id).expect("agent");
-		assert_eq!(pane.agent.prompt.as_deref(), Some("original"));
+		assert_eq!(pane.agent.prompt.as_ref().map(|p| p.text.as_str()), Some("original"));
 		pane.agent.prompt = None;
 		pane.agent.error = None;
 		agent_lua(&lua, &mut app, &plugin, errors);

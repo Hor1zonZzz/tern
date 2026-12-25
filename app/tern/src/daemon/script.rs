@@ -1536,6 +1536,11 @@ impl Script {
 		self.client.input_fence(pane)
 	}
 
+	/// The block the script runs in, when it belongs to this daemon.
+	pub(super) fn origin_pane(&self) -> Option<u64> {
+		pane_here(&self.socket)
+	}
+
 	/// Types `text` into block `pane` as it is.
 	///
 	/// # Errors

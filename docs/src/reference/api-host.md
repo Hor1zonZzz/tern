@@ -252,7 +252,7 @@ changes) does not:
 | `focus` | A click asks for the keys in an `editor` or `input` | `id` |
 | `edit` | Native editing in an editor | `id`, `from`, `to`, `text`, `cursor`, `len` |
 | `undo` | ⌃Z (⌘Z on macOS) under native editing | `id` |
-| `send` | Tern submits a prompt into a `sendable` editor | `id`, `text` |
+| `send` | Tern submits a prompt into a `sendable` editor | `id`, `text`, optional [`sender`](../protocol/input.md#prompt-sender) |
 
 Every event also carries `window`: the window key of the window that sent it,
 when the daemon knows it. Pass it to [`cx:open`](#effect-cx) as

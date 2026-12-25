@@ -1081,7 +1081,8 @@ fn a_chat_block_opens_inline_and_hears_sends_only_when_it_takes_them() {
 					return {{ main = tern.ui.col({{ tern.ui.node("text", {{ text = s.seen }}) }}) }}
 				end,
 				event = function(s, ev)
-					s.seen = s.seen .. ev.ev .. (ev.text and (":" .. ev.text) or "") .. ","
+					s.seen = s.seen .. ev.ev .. (ev.text and (":" .. ev.text) or "")
+						.. (ev.sender and ("@" .. ev.sender.kind .. ":" .. ev.sender.id) or "") .. ","
 				end,
 				save = function(s) return s end,
 			}})"#
@@ -1112,6 +1113,8 @@ fn a_chat_block_opens_inline_and_hears_sends_only_when_it_takes_them() {
 	assert!(failure("maybe").contains("`chat` must be a boolean"), "{}", failure("maybe"));
 
 	let send = b"\x1b_tsp;e;{\"ev\":\"send\",\"id\":\"main.0\",\"text\":\"hi\"}\x1b\\";
+	let marked = b"\x1b_tsp;e;{\"ev\":\"send\",\"id\":\"main.0\",\"text\":\"hi\",\
+		\"sender\":{\"kind\":\"plugin\",\"id\":\"source\"}}\x1b\\";
 	let action = b"\x1b_tsp;e;{\"ev\":\"action\",\"id\":\"main.0\",\"act\":\"go\"}\x1b\\";
 
 	let launch = BlockLaunch { kind: "talk.chat".into(), ..BlockLaunch::default() };
@@ -1132,6 +1135,10 @@ fn a_chat_block_opens_inline_and_hears_sends_only_when_it_takes_them() {
 	let outs = collect(&rt, Duration::from_secs(5), |o| state(o).is_some());
 	assert_eq!(state(&outs), Some(r#"{"seen":"send:hi,"}"#));
 	crate::block::feed_screen(&mut screen, 5, &outs);
+	link.write(marked);
+	let outs = collect(&rt, Duration::from_secs(5), |o| state(o).is_some());
+	assert_eq!(state(&outs), Some(r#"{"seen":"send:hi,send:hi@plugin:source,"}"#));
+	crate::block::feed_screen(&mut screen, 5, &outs);
 	// Clearing erases the inline surface's anchor: it opens again, at the
 	// top, with the whole view, and the old one goes.
 	link.clear();
@@ -1145,7 +1152,7 @@ fn a_chat_block_opens_inline_and_hears_sends_only_when_it_takes_them() {
 		.iter()
 		.find(|s| s.is_open())
 		.expect("the block's surface");
-	assert!(surface.chat() && surface.doc().text().contains("send:hi,"));
+	assert!(surface.chat() && surface.doc().text().contains("send:hi@plugin:source,"));
 
 	let launch = BlockLaunch { kind: "talk.quiet".into(), ..BlockLaunch::default() };
 	let mut link = rt.start_block(6, &launch, 80, 24).expect("starts");

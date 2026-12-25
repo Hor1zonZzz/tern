@@ -151,6 +151,8 @@ const KEEP_OPEN: Flag = flag("--keep-open", "keep it once its program exits");
 const END_ON_SUCCESS: Flag = flag("--end-on-success", "end its session once it exits 0");
 /// How long a command waits.
 const TIMEOUT: Flag = valued("--timeout", "give up after this many seconds", Arg::Text);
+/// Marks the origin of input intended as an agent prompt.
+const MARK_SENDER: Flag = flag("--mark-sender", "prefix text with the sending block or CLI");
 /// The scripting commands' flags, with a block's launch.
 const LAUNCH: &[Flag] = &[JSON, WINDOW, CWD, KEEP_OPEN, END_ON_SUCCESS];
 /// The scripting commands' flags.
@@ -366,8 +368,8 @@ const COMMANDS: &[Cmd] = &[
 		args: &[Arg::Block],
 		verbs: &[
 			Cmd { rest: Some(Arg::Words(KEYS)), ..cmd("keys", "key combos, such as ctrl+c") },
-			Cmd { rest: Some(Arg::Text), ..cmd("text", "type text") },
-			Cmd { rest: Some(Arg::Text), ..cmd("paste", "paste text") },
+			Cmd { flags: &[MARK_SENDER], rest: Some(Arg::Text), ..cmd("text", "type text") },
+			Cmd { flags: &[MARK_SENDER], rest: Some(Arg::Text), ..cmd("paste", "paste text") },
 			Cmd {
 				flags: &[
 					valued(

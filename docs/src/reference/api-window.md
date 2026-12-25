@@ -2159,6 +2159,10 @@ prints the same rows, `tern agents transcript AGENT` an agent's messages, and
   composer's Stop does, keeping the draft; any other agent by Ctrl-C.
 - `stop(agent)`: closes the block and ends its program without a confirmation.
 
+Prompts from `start`, `ask` and `try_ask` carry the plugin's manifest id or
+Carly as their [sender](../protocol/input.md#prompt-sender), including when
+Tern queues them before delivery.
+
 Working/idle comes from progress OSC 9;4; paused progress or an ask overlay is
 `waiting_input`. Plugins use `:next(function(message, err, cx) ... end)` for waits;
 Carly uses `await(...)`:

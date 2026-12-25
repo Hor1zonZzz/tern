@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use serde_json::{Value as Json, json};
 use stencil_term::surface::{Document, Kind, Node, Surface, part};
 
+use super::Caller;
 use crate::{
+	prompt::{Queued, Sender},
 	session::{Pane, Session, hosts},
 	settings::AgentPlacement,
 	view::{Tern, read::Caps},
@@ -116,8 +118,8 @@ pub fn placement(how: &str) -> Result<AgentPlacement, String> {
 ///
 /// `command` is Settings' agent command when `None`; the block is placed as
 /// `placement` says (Settings' when `None`), its first prompt `prompt`
-/// delivered once it is ready; `carly` marks Carly's turn
-/// ([`Pane::carly_turn`]). Its pane id.
+/// delivered once it is ready, with optional sender attribution.
+/// Returns its pane id.
 ///
 /// # Errors
 ///
@@ -128,12 +130,12 @@ pub fn start(
 	command: Option<String>,
 	prompt: String,
 	placement: Option<AgentPlacement>,
-	carly: bool,
+	sender: Option<Sender<'_>>,
 ) -> Result<u64, String> {
 	let command = command.unwrap_or_else(|| app.session.settings.agent_command.clone());
 	launchable(&command, &cwd, &prompt)?;
 	let id = app.session.new_agent(cwd, command, placement);
-	queue(app, id, prompt, carly);
+	queue(app, id, prompt, sender);
 	Ok(id)
 }
 
@@ -167,7 +169,7 @@ pub fn dispatch(
 				id = stencil_i18n::Arg::display(&plane),
 			)
 		})?;
-	queue(app, id, prompt, false);
+	queue(app, id, prompt, None);
 	Ok(id)
 }
 
@@ -184,12 +186,12 @@ fn launchable(command: &str, cwd: &std::path::Path, prompt: &str) -> Result<(), 
 }
 
 /// Queues `prompt` as new agent block `id`'s first, delivered once its
-/// program is ready ([`poll`]); `carly` marks Carly's turn.
-fn queue(app: &mut Tern, id: u64, prompt: String, carly: bool) {
+/// program is ready ([`poll`]).
+fn queue(app: &mut Tern, id: u64, prompt: String, sender: Option<Sender<'_>>) {
 	let pane = app.session.pane_mut(id).expect("new agent");
-	pane.agent.prompt = Some(prompt);
+	pane.agent.carly_turn = matches!(sender, Some(Sender::Carly));
+	pane.agent.prompt = Some(Queued::new(prompt, sender));
 	pane.agent.pending = true;
-	pane.agent.carly_turn = carly;
 	app.session.wake_pane(id);
 	poll(&mut app.session);
 }
@@ -209,7 +211,11 @@ enum Delivery {
 /// program's surface takes it in its first editable field (by `send` when it
 /// has the feature, else typed); one without a surface is typed at its
 /// prompt. A plugin block is never typed into.
-fn ready(pane: &Pane, prompt: &str) -> Result<Option<Delivery>, String> {
+fn ready(
+	pane: &Pane,
+	prompt: &str,
+	sender: Option<&Sender<'_>>,
+) -> Result<Option<Delivery>, String> {
 	if pane.hibernated || pane.waking || pane.handing_over() {
 		return Ok(None);
 	}
@@ -255,8 +261,12 @@ fn ready(pane: &Pane, prompt: &str) -> Result<Option<Delivery>, String> {
 		};
 		return Ok(target.and_then(|node| {
 			if surfaces.features().send {
-				Some(Delivery::Native(json!({ "ev": "send", "sf": surface.id(),
-					"id": node.id(), "text": prompt })))
+				let mut event = json!({ "ev": "send", "sf": surface.id(),
+					"id": node.id(), "text": prompt });
+				if let Some(sender) = sender {
+					event["sender"] = json!(sender);
+				}
+				Some(Delivery::Native(event))
 			} else {
 				pane.plugin.is_none().then_some(Delivery::Pty)
 			}
@@ -283,15 +293,15 @@ pub fn poll(session: &mut Session) -> bool {
 		let Some(prompt) = pane
 			.agent
 			.prompt
-			.as_deref()
+			.as_ref()
 			.filter(|_| pane.agent.error.is_none())
 		else {
 			continue;
 		};
-		match ready(pane, prompt) {
+		match ready(pane, &prompt.text, prompt.sender.as_ref()) {
 			Ok(Some(delivery)) => {
 				let prompt = pane.agent.prompt.take().expect("queued prompt");
-				type_prompt(pane, &prompt, delivery);
+				type_prompt(pane, &prompt.text, prompt.sender.as_ref(), delivery);
 				changed = true;
 			},
 			Err(error) => {
@@ -332,7 +342,12 @@ impl Admission {
 }
 
 /// The one admission path for an existing conversation.
-fn admit(app: &mut Tern, id: Option<u64>, prompt: &str, carly: bool) -> Result<Admission, String> {
+fn admit(
+	app: &mut Tern,
+	id: Option<u64>,
+	prompt: &str,
+	sender: Option<Sender<'_>>,
+) -> Result<Admission, String> {
 	if prompt.trim().is_empty() {
 		return Err(
 			stencil_i18n::tr!("cli.plugins_ops_agents.agent_prompt_must_not_be_blank").into_owned(),
@@ -357,11 +372,12 @@ fn admit(app: &mut Tern, id: Option<u64>, prompt: &str, carly: bool) -> Result<A
 	if pane.agent.prompt.is_some() || pane.agent.pending {
 		return Ok(Admission::Busy);
 	}
-	let admission = if let Some(delivery) = ready(pane, prompt)? {
-		type_prompt(pane, prompt, delivery);
+	let carly = matches!(sender, Some(Sender::Carly));
+	let admission = if let Some(delivery) = ready(pane, prompt, sender.as_ref())? {
+		type_prompt(pane, prompt, sender.as_ref(), delivery);
 		Admission::Accepted
 	} else {
-		pane.agent.prompt = Some(prompt.to_owned());
+		pane.agent.prompt = Some(Queued::new(prompt.to_owned(), sender));
 		pane.agent.pending = true;
 		app.session.wake_pane(id);
 		Admission::Queued
@@ -380,17 +396,24 @@ fn admit(app: &mut Tern, id: Option<u64>, prompt: &str, carly: bool) -> Result<A
 /// A blank prompt, an agent gone, exited or failing, or one with a prompt
 /// pending.
 pub fn submit(app: &mut Tern, id: u64, prompt: &str) -> Result<(), String> {
-	admit(app, Some(id), prompt, false)?.into_result()
+	admit(app, Some(id), prompt, None)?.into_result()
 }
 
-/// Prompts agent `id` ([`submit`]); `carly` marks Carly's turn
-/// ([`Pane::carly_turn`]): `cx.agents:ask` and Carly's `agents` tool.
+/// Prompts agent `id` ([`submit`]) on behalf of Carly or a plugin.
 ///
 /// # Errors
 ///
 /// As [`submit`].
-pub fn ask(app: &mut Tern, id: u64, prompt: &str, carly: bool) -> Result<(), String> {
-	admit(app, Some(id), prompt, carly)?.into_result()
+pub fn ask(app: &mut Tern, id: u64, prompt: &str, caller: &Caller) -> Result<(), String> {
+	admit(app, Some(id), prompt, Some(sender(caller)))?.into_result()
+}
+
+/// The sender shared by Lua and Carly's direct agent tools.
+pub fn sender(caller: &Caller) -> Sender<'_> {
+	match caller {
+		Caller::Carly { .. } => Sender::Carly,
+		Caller::Plugin(id) => Sender::Plugin { id: id.as_str().into() },
+	}
 }
 
 /// Prompts as [`ask`] does, reporting admission rather than raising for a
@@ -403,9 +426,9 @@ pub fn try_ask(
 	app: &mut Tern,
 	id: Option<u64>,
 	prompt: &str,
-	carly: bool,
+	caller: &Caller,
 ) -> Result<&'static str, String> {
-	Ok(match admit(app, id, prompt, carly)? {
+	Ok(match admit(app, id, prompt, Some(sender(caller)))? {
 		Admission::Accepted => "accepted",
 		Admission::Queued => "queued",
 		Admission::Busy => "busy",
@@ -454,12 +477,13 @@ fn omp_stop(pane: &Pane) -> Option<Json> {
 }
 
 /// Shared delivery path for initial prompts and subsequent conversation asks.
-fn type_prompt(pane: &mut Pane, prompt: &str, delivery: Delivery) {
+fn type_prompt(pane: &mut Pane, prompt: &str, sender: Option<&Sender<'_>>, delivery: Delivery) {
 	let term = pane.term.as_mut().expect("ready agent");
 	match delivery {
 		Delivery::Native(event) => term.respond(|screen| screen.surface_event(&event)),
 		Delivery::Pty => {
-			term.paste(prompt, Vec::new());
+			let marked = sender.map(|sender| sender.mark(prompt));
+			term.paste(marked.as_deref().unwrap_or(prompt), Vec::new());
 			term.write(b"\r");
 		},
 	}

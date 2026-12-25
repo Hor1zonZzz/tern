@@ -430,10 +430,47 @@ the rejected message named a surface.
 | `focus` | `id` | A click asked for the keys: in an `editor` or `input` (not `readonly`) that isn't the focus, or in a `prefs` node while the focus is in a field outside it. Move your focus there (and answer with a `focus` op), or ignore it: a modal overlay keeps the keys. |
 | `edit` | `id`, `from`, `to`, `text`, `cursor`, `len` | Native editing: replace UTF-16 `[from, to)` of field `id`'s text with `text` (one undo step), then put the caret at `cursor`. `from == to` with empty `text` only moves the caret. `len` is the length of the text Tern saw: ignore the event when your text has changed since (keys in flight). Only with the `edit` feature. |
 | `undo` | `id` | Undo the last change to field `id` through your own history; nothing when there is none. Written in order with the keys around it. Only with the `undo` feature. |
-| `send` | `id`, `text` | Submit `text` through composer `id`'s normal submission path, keeping multi-line text, commands and attachments. Only to a live, editable field reporting `sendable:true` of a program with the `send` feature; anything else is dropped. |
+| `send` | `id`, `text`, `sender?` | Submit `text` through composer `id`'s normal submission path, keeping multi-line text, commands and attachments. Only to a live, editable field reporting `sendable:true` of a program with the `send` feature; anything else is dropped. |
 | `hold` | `id`, `key`, `on` | Key `key`, which field `id` lists in `hold`, is held (`on:true`), or that hold ended (`on:false`) ([Holding a key](#holding-a-key)). Only with the `hold` terminal feature. |
 | `error` | `s`, `op`, `msg`; or `msg` (with `s` when known); or `sheet`, `msg`; or `id`, `msg` | A rejected op in frame `s` (`op` its index); a rejected message or a dropped chunk; from the view, a stylesheet's parse errors (`sheet`, the messages joined with `; `) or an `el` with an unknown tag (`id`). `msg` is English whatever language Tern shows: a frame or stylesheet for a surface Tern doesn't know reads `unknown surface <sf>`. |
 | `gone` | `ids` | Tern dropped these nodes under its retention budget; dropped a surface whose anchor line left (scrolled out of the scrollback, the scrollback cleared, the alternate screen left), `ids` its own id; or an `adopt` found nothing. Stop referencing them. |
+
+## Prompt sender
+
+An automated `send` event can include `sender`, separate from the unchanged
+`text`. For example:
+
+```json
+{"ev":"send","sf":"chat","id":"composer/input","text":"Review the diff","sender":{"kind":"plugin","id":"reviewer"}}
+```
+
+| `sender.kind` | Other fields | Origin |
+| --- | --- | --- |
+| `carly` | — | Carly |
+| `plugin` | `id`: string | The sending plugin's manifest id |
+| `block` | `id`: decimal string | The sending block, in the same daemon as the receiving block |
+| `cli` | — | CLI input without a known sending block |
+
+Carly's agent tool and `cx.agents:start`, `ask` and `try_ask` attach the
+sender even if the prompt waits before delivery. Tern omits the field on
+unmarked sends. Receivers can ignore unknown kinds and extra fields. A native
+receiver that wants attribution in its saved session must save `sender`
+alongside the prompt; Tern does not rewrite other programs' session files.
+
+Where Tern uses a terminal paste instead of a native `send` event, it
+prepends a versioned prefix to the prompt text:
+
+```text
+[tern-prompt:v1 {"kind":"carly"}] Review the diff
+```
+
+To read the prefix, match the literal `[tern-prompt:v1 ` at the start, parse
+one JSON sender object, then consume the literal `] `. The rest is the
+original prompt, including any leading spaces and newlines; there is no
+closing marker. Tern adds no newline between the prefix and the prompt.
+Ordinary typing and pasting never add a prefix. A prefix can also be typed
+or copied, and an absent marker does not establish that the user wrote a
+prompt. Use these markers for attribution, not authentication or permissions.
 
 ## Form values
 

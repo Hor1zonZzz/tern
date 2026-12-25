@@ -938,7 +938,8 @@ fn off_tab_agent_prompt_requests_wake_and_only_the_daemon_confirms_a_pin() {
 	frame_at(&mut app, 16.66);
 	outlast(&mut app, 16.66);
 	assert!(app.session.pane(pane).unwrap().term.is_none());
-	crate::plugins::ops::agents::ask(&mut app, pane, "review", true).unwrap();
+	let carly = crate::plugins::ops::Caller::Carly { origin: tern_carly::Origin::User, turn: 1 };
+	crate::plugins::ops::agents::ask(&mut app, pane, "review", &carly).unwrap();
 	assert!(waking(&app, pane));
 	client.replay(wire::Reply::SleepAnswer {
 		id:    0,
@@ -953,7 +954,7 @@ fn off_tab_agent_prompt_requests_wake_and_only_the_daemon_confirms_a_pin() {
 	crate::plugins::ops::agents::submit(&mut app, pane, "try again").unwrap();
 	assert!(waking(&app, pane));
 	let agent = &app.session.pane(pane).unwrap().agent;
-	assert_eq!(agent.prompt.as_deref(), Some("try again"));
+	assert_eq!(agent.prompt.as_ref().map(|p| p.text.as_str()), Some("try again"));
 	assert!(agent.error.is_none());
 }
 

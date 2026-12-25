@@ -118,6 +118,7 @@ pub mod plugins;
 pub mod profile;
 pub mod profiling;
 pub mod program;
+pub mod prompt;
 pub mod pulls;
 #[cfg(native)]
 pub mod push;

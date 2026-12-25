@@ -701,7 +701,7 @@ fn start_agent(app: &mut Tern, call: &Call, caller: &Caller) -> Result<Value, St
 		text_arg(args, "command"),
 		prompt,
 		placement,
-		caller.is_carly(),
+		Some(ops::agents::sender(caller)),
 	)?;
 	Ok(
 		json!({ "block": id, "state": "starting", "note": "The prompt goes in once the agent is ready." }),
@@ -719,7 +719,7 @@ fn prompt_agent(app: &mut Tern, args: &Value, caller: &Caller) -> Result<Value, 
 		return Err(format!("Block {id} runs no agent."));
 	}
 	let prompt = text_arg(args, "prompt").unwrap_or_default();
-	ops::agents::ask(app, id, &prompt, caller.is_carly())?;
+	ops::agents::ask(app, id, &prompt, caller)?;
 	Ok(json!({ "block": id, "state": "prompted" }))
 }
 
@@ -1960,7 +1960,7 @@ mod tests {
 		let id = reply["block"].as_u64().expect("block id");
 		let pane = app.session.pane(id).expect("agent block");
 		assert_eq!(super::super::super::read::kind(pane), "agent");
-		assert_eq!(pane.agent.prompt.as_deref(), Some("fix the build"));
+		assert_eq!(pane.agent.prompt.as_ref().map(|p| p.text.as_str()), Some("fix the build"));
 		assert!(pane.agent.pending && pane.agent.carly_turn);
 		assert_eq!(app.session.focus_id(), Some(id));
 

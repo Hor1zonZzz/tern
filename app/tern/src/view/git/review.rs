@@ -909,7 +909,7 @@ pub(in crate::view::git) fn ask_agent(
 	}
 	let sent = match agent {
 		Some(pane) => agents::submit(app, pane, &text).map(|()| pane),
-		None => agents::start(app, cwd, None, text, None, false),
+		None => agents::start(app, cwd, None, text, None, None),
 	};
 	match sent {
 		Ok(pane) => {

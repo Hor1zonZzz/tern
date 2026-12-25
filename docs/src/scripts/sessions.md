@@ -167,6 +167,25 @@ alike:
 | `waiting_input` | A question or permission prompt waits for you, or a prompt could not be delivered. |
 | `idle` | It rests: it finished, failed or never started. |
 | `exited` | Its program exited. `status_changed` never says this; `pane_exited` does. |
+
+## Marking CLI prompts
+
+Use `--mark-sender` on `tern send BLOCK text` or `tern send BLOCK paste`
+when sending a prompt from a script or another agent:
+
+```sh
+tern send "$block" paste --mark-sender 'Review the diff'
+tern send "$block" keys Enter
+```
+
+The flag prepends the [versioned prompt prefix](../protocol/input.md#prompt-sender)
+to nonempty text. When the CLI is running inside a block of the target
+daemon, the marker names the sending block; otherwise it identifies the CLI.
+This still types or pastes rather than submitting a native `send` event,
+and it does not press Enter. Leave the flag off for ordinary shell input or
+when the receiving program requires the first character to be a command marker
+such as `/`.
+
 ## Parking blocks from a shell
 
 `tern park BLOCK` parks a block as Park pane does: it leaves its tab, its

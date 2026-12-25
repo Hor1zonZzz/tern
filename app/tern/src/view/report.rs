@@ -1160,7 +1160,7 @@ fn fix_report(app: &mut Tern, dir: PathBuf) {
 /// agent takes focus.
 fn fix_it(app: &mut Tern, root: PathBuf, dir: &Path) {
 	let prompt = report::fix_prompt(dir);
-	match agents::start(app, root, None, prompt, Some(AgentPlacement::NewTab), false) {
+	match agents::start(app, root, None, prompt, Some(AgentPlacement::NewTab), None) {
 		Ok(pane) => {
 			tracing::info!(pane, report = %dir.display(), "agent started on a performance report");
 			app.render();
@@ -1266,7 +1266,7 @@ fn saved_profile_starts_the_agent_in_tern_not_the_profiled_project() {
 		pane
 			.agent
 			.prompt
-			.as_deref()
-			.is_some_and(|p| p.contains(&dir.display().to_string()))
+			.as_ref()
+			.is_some_and(|p| p.text.contains(&dir.display().to_string()))
 	);
 }

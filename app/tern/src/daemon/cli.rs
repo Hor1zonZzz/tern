@@ -29,6 +29,7 @@ use super::{
 use crate::{
 	layout::{Axis, Corner, Dir},
 	plugins::cli as plugin,
+	prompt::Sender,
 };
 
 /// The commands, as `tern <command>` (`crate::completion` completes each).
@@ -96,7 +97,7 @@ pub(crate) const SYNTAX: [(&str, &str); 53] = [
 	("hibernate", "tern hibernate BLOCK"),
 	("wake", "tern wake BLOCK"),
 	("keep-awake", "tern keep-awake BLOCK on|off"),
-	("send", "tern send BLOCK keys COMBO... | text TEXT | paste TEXT"),
+	("send", "tern send BLOCK keys COMBO... | (text|paste) TEXT [--mark-sender]"),
 	("send", "tern send BLOCK mouse press|release|move COL ROW [--button B] [--mods M]"),
 	("capture", "tern capture BLOCK [--html|--ansi] [--scrollback] [--surfaces]"),
 	("process", "tern process BLOCK [--json]"),
@@ -938,10 +939,16 @@ fn run(name: &str, args: &Args) -> Result<ExitCode, Fail> {
 			Ok(ExitCode::SUCCESS)
 		},
 		("send", [block, how @ ("text" | "paste"), ..]) => {
-			args.allow(&[])?;
-			let text = args.text(2);
+			args.allow(&["--mark-sender"])?;
+			let mut text = args.text(2);
 			let script = args.script()?;
 			let block = script.resolve(block)?;
+			if args.has("--mark-sender") && !text.is_empty() {
+				let sender = script
+					.origin_pane()
+					.map_or(Sender::Cli, |id| Sender::Block { id });
+				text = sender.mark(&text);
+			}
 			if *how == "text" {
 				script.type_text(block, &text)?;
 			} else {

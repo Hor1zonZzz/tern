@@ -778,6 +778,12 @@ export type Columns = {
 	rows: { { string } },
 }
 
+--- Attribution on an automated prompt, not proof of identity.
+export type PromptSender = { kind: "carly" }
+	| { kind: "plugin", id: string }
+	| { kind: "block", id: string }
+	| { kind: "cli" }
+
 --- An event from a node of a block or lens view (`{ev = "action", act = …, …}`). Blocks get only
 --- action/select/activate/change/input/toggle/focus/edit/undo/scroll/range, and `send` (`id`, `text`: a prompt Tern submits into editor
 --- `id`) once they list the "send" feature; lens events are not filtered. An action name containing
@@ -820,6 +826,10 @@ export type UiEvent = {
 	window: string?,
 	--- Host only: the sending client's connection, when a daemon knows it (see `PaneEvent.client`).
 	client: number?,
+	--- `send`: the original prompt text.
+	text: string?,
+	--- `send`: automated sender, absent for unmarked prompts.
+	sender: PromptSender?,
 	--- Event-specific fields.
 	[string]: any,
 }
