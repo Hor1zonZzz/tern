@@ -104,7 +104,7 @@ use super::{
 	deck::{self, Card, Deck},
 	edge_panel::Drag,
 	guard::{self, Target},
-	hosts, inbox, menus, palette, place, prefs,
+	hosts, inbox, menus, palette, prefs,
 	reactive::{self, Change, Phase, Reaction},
 	stage,
 	tabbar::{self, TabRow},
@@ -1104,7 +1104,9 @@ fn sync_top(app: &mut Tern) {
 	} else {
 		ui.set_attr(run, "hidden", true);
 		ui.remove_attr(path, "hidden");
-		place::path(ui, path, &top.place.label);
+		// Keep a single text slot: patching spans here would leave a file page's
+		// subtitle behind.
+		ui.set_text(path, &top.place.label);
 		ui.set_attr(path, "title", top.place.path);
 	}
 }

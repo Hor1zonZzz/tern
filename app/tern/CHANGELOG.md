@@ -25,6 +25,8 @@ versions (`src/changelog.rs`).
 #### iOS & Android
 
 - Settings › Hosts shows the full host name above separate action rows. Tap the status to see the address and sign-in identity.
+- Switching from a file to a terminal no longer leaves the file’s folder or save status beside the current directory.
+- New shows whether a block will open in this tab or a new one. The tab switcher skips the pane count when there’s only one pane.
 
 ## 1.0.4
 
