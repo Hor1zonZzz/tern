@@ -554,17 +554,9 @@ impl Host {
 		)))
 	}
 
-	/// Answers [`DialogResult::Message`] at once with the cancel button (else
-	/// the default one): no alert shows yet.
-	pub fn message_box(&mut self, message: &MessageBox) -> DialogId {
-		let checked = message
-			.checkbox
-			.as_ref()
-			.is_some_and(|(_, checked)| *checked);
-		self.answer(DialogResult::Message {
-			button: message.cancel.unwrap_or(message.default),
-			checked,
-		})
+	/// Answers [`DialogResult::Unshown`] so the caller can draw its own alert.
+	pub fn message_box(&mut self, _message: &MessageBox) -> DialogId {
+		self.answer(DialogResult::Unshown)
 	}
 
 	/// Posts the answer `result` to a new dialog.

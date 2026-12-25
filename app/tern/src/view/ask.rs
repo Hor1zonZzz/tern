@@ -18,9 +18,8 @@
 //! `tern://` link from outside Tern asks for ([`resume_session`]).
 //! Each message box's answer runs `answer` with what it asked.
 //!
-//! Every message box Tern shows goes through [`message_box_then`]: where
-//! the system has none to show (Linux without `zenity` or `kdialog`), Tern
-//! draws the question as an alert over the panel instead.
+//! Every message box Tern shows goes through [`message_box_then`]: when
+//! the host cannot show it, Tern draws the question over the panel instead.
 //!
 //! [`Settings::clipboard_write`]: crate::settings::Settings::clipboard_write
 //! [`Settings::hyperlinks`]: crate::settings::Settings::hyperlinks
@@ -878,9 +877,9 @@ fn ask(app: &mut Tern, question: MessageBox, ask: Ask) {
 }
 
 /// Shows `message` in the system's message box; its answer runs `then`.
-/// Where the system has none to show (Linux without `zenity` or
-/// `kdialog`), Tern asks in an alert it draws instead ([`drawn`]), so
-/// `then` never sees [`DialogResult::Unshown`].
+/// When the host cannot show it (Android, or Linux without `zenity` or
+/// `kdialog`), Tern draws the alert instead ([`drawn`]), so `then` never
+/// sees [`DialogResult::Unshown`].
 pub fn message_box_then(
 	app: &mut Tern,
 	message: MessageBox,

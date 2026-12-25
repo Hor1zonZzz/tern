@@ -546,6 +546,7 @@
 				.mdl-go {
 					font-weight: 600;
 					&.bad {
+						color: var(--bad-ink);
 						background: var(--bad-tint);
 						&:active {
 							background: var(--bad-tint-strong);
