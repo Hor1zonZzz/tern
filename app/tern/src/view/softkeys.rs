@@ -221,6 +221,17 @@ pub fn resume(app: &mut Tern, engaged: bool) {
 	follow_focus(app);
 }
 
+/// The user asked to type without pressing a field: a selection sent or
+/// quoted into a chat's composer, a picker handing a prompt its keys back.
+///
+/// Typing is engaged as a press on the field would ([`resume`]), so the pane
+/// the caller focuses keeps the keys and its composer opens, and the software
+/// keyboard comes up unless a hardware one stands in for it.
+pub fn raise(app: &mut Tern) {
+	resume(app, true);
+	app.ui.raise_keyboard();
+}
+
 /// Pane `pane`'s program ended the user's typing: its surface's focus went
 /// to no field (a `focus` op naming `null`, or a node that isn't an
 /// `editor`, `input` or `otp`). While the user types into that pane on a touch

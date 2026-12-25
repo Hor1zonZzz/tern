@@ -806,7 +806,8 @@ pub fn reply_quote(app: &Tern, id: u64) -> Option<String> {
 
 /// The pane menu's Reply with Selection: pastes `quoted` ([`reply_quote`])
 /// into pane `id`'s composer, where the program keeps it as its draft (with
-/// its own undo) without sending it, and gives the pane's grid the keys.
+/// its own undo) without sending it, and gives the pane's grid the keys, a
+/// touch client's keyboard with them ([`super::softkeys::raise`]).
 /// A sleeping pane takes it into its draft here and wakes to take it over;
 /// one without a composer to edit gets the paste, which its daemon holds.
 pub fn reply(app: &mut Tern, id: u64, quoted: &str) {
@@ -817,6 +818,7 @@ pub fn reply(app: &mut Tern, id: u64, quoted: &str) {
 	if !asleep {
 		app.paste_into(id, quoted, Vec::new());
 	}
+	super::softkeys::raise(app);
 	if let Some(handle) = app.stage.grid_handle(id) {
 		handle.focus(&mut app.ui);
 	}

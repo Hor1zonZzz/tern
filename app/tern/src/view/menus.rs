@@ -590,9 +590,8 @@ pub fn field_menu(app: &mut Tern, id: u64, x: f32, y: f32) {
 /// ([`super::attach`]). Typing engaged again, the grid focused, and a touch
 /// client's keyboard brought back up.
 pub(super) fn retype(app: &mut Tern) {
-	super::softkeys::resume(app, true);
+	super::softkeys::raise(app);
 	super::stage::focus_grid(app);
-	app.ui.raise_keyboard();
 }
 
 /// Pane `id`'s menu from a click on its grip (`grip`, the `.tn-grip`

@@ -277,8 +277,7 @@ pub fn toggle(app: &mut Tern) {
 pub fn hold(app: &mut Tern) {
 	touch::haptic(app, Haptic::Medium);
 	open(app, true);
-	super::softkeys::resume(app, true);
-	app.ui.raise_keyboard();
+	super::softkeys::raise(app);
 }
 
 /// Fills the sheet: Clear before the title, Chat and ⋯ before Done, the list,

@@ -29,7 +29,7 @@ use crate::{
 	view::{
 		Tern,
 		git::diff::{self, DiffSnippet},
-		picker, stage,
+		picker, softkeys, stage,
 	},
 };
 
@@ -257,7 +257,8 @@ fn dispatch(app: &mut Tern, snippet: Snippet) {
 	}
 }
 
-/// Pastes `snippet` into agent block `pane`'s prompt and focuses it there.
+/// Pastes `snippet` into agent block `pane`'s prompt and focuses it there to
+/// type on, its composer open on a touch client too ([`softkeys::raise`]).
 pub fn deliver(app: &mut Tern, pane: u64, snippet: &Snippet) {
 	let Some(cwd) = app.session.pane(pane).map(|p| p.dir.path.clone()) else {
 		return;
@@ -283,6 +284,7 @@ pub fn deliver(app: &mut Tern, pane: u64, snippet: &Snippet) {
 	}
 	app.session.paste_into(pane, &text, Vec::new());
 	app.session.focus(pane);
+	softkeys::raise(app);
 	app.render();
 	stage::focus_grid(app);
 }
@@ -327,5 +329,61 @@ mod tests {
 			s.prompt(hosts::LOCAL, Path::new("/notes")),
 			"README.MD:3\n````md\nUse ```sh blocks```\n````\n"
 		);
+	}
+
+	/// On a tablet whose keyboard is down (the last press was on a diff or a
+	/// file, not a field), a selection sent to a chat or quoted into it opens
+	/// the chat's composer and gives it the keys, as on a desktop.
+	#[test]
+	#[cfg(native)]
+	fn text_sent_to_a_chat_opens_its_composer_on_a_tablet() {
+		use crate::{
+			layout::Axis,
+			session::{Session, tests::Played},
+			settings::Settings,
+			view::{composer, phone, surface},
+		};
+
+		let deliveries: [fn(&mut Tern, u64); 2] = [
+			|app, chat| deliver(app, chat, &Snippet::File(snippet("/tmp/main.rs", 1, 1, "run();"))),
+			|app, chat| composer::reply(app, chat, "> run();\n\n"),
+		];
+		// Whether the chat has focus, has the keys and shows its composer open.
+		let outcomes = deliveries.map(|send| {
+			let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
+			app.ui.set_viewport(1180.0, 820.0, 1.0);
+			phone::Script::Phone(None)
+				.run(&mut app)
+				.expect("the touch client");
+			let chat = app.session.focus_id().expect("a pane");
+			app.session.pane_mut(chat).expect("the chat").term =
+				Some(surface::omp_chat(serde_json::json!({}), Played));
+			app.session.split(Axis::Row);
+			let mut now = 0.0;
+			let mut settle = |app: &mut Tern| {
+				for _ in 0..60 {
+					now += 16.7;
+					stencil_window::Doc::tick(app, now);
+					stencil_window::update(app, now);
+				}
+			};
+			let folded = |app: &Tern| {
+				let docks = app.ui.query_all(".sf-dock.sf-folded");
+				!docks.expect("selector").is_empty()
+			};
+			app.render();
+			settle(&mut app);
+			assert!(!softkeys::engaged(&app), "nothing is being typed in");
+			assert!(folded(&app), "the chat beside the focused pane is folded");
+
+			send(&mut app, chat);
+			settle(&mut app);
+			(
+				app.session.focus_id() == Some(chat),
+				composer::focused_grid(&app) == Some(chat),
+				!folded(&app),
+			)
+		});
+		assert_eq!(outcomes, [(true, true, true); 2], "sent, then quoted");
 	}
 }
