@@ -115,6 +115,7 @@ versions (`src/changelog.rs`).
 
 #### iOS & Android
 
+- On narrow screens, the draft comment box could stay off-screen when the keyboard opened
 - In Add host, the device's SSH public key could run off the right edge of the screen
 - The file toolbar blocked taps on a video's playback controls on phones; Info is now in the top right corner
 - Videos could go silent after seeking or restarting playback on some Android phones
