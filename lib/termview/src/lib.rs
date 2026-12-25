@@ -231,12 +231,12 @@ pub use self::{
 	commands::CommandPart,
 	copy::{CopyOutcome, PagedCopy},
 	inline::Control,
-	keys::{Keyboard, OptionAsAlt},
+	keys::{Keyboard, OptionAsAlt, typed_char},
 	prompt::{PromptGlyphs, PromptSample},
 	rail::Scrub,
 	surfaces::Cover,
 	track::bar_down,
-	typing::{keydown, release_held, release_ready},
+	typing::{keydown, press_unfocused, release_held, release_ready},
 };
 use self::{
 	compose::Composition,

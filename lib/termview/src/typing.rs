@@ -428,52 +428,7 @@ pub fn keydown(doc: &mut Document, root: NodeId, ev: &mut Event) {
 	let Some(pressed) = ev.key_press() else {
 		return;
 	};
-	let p = policy(doc, root);
-	if p.keeps.as_ref().is_some_and(|f| f(doc, root, &pressed)) {
-		return;
-	}
-	let pages = p.pages.as_ref().is_some_and(|f| f(doc, root));
-	let mut computed_press = None;
-	lend(doc, root, |grid, ui, term| {
-		let Some(term) = term else {
-			return;
-		};
-		let composing = ui.node(grid.typing.input).input().preedit().is_some();
-		let option = grid.options.option_as_alt.unwrap_or_else(|| {
-			if ev.mods.alt {
-				OptionAsAlt::for_layout(
-					ui.host_config()
-						.caps
-						.keyboard_layout
-						.map(Atom::text)
-						.as_deref(),
-				)
-			} else {
-				OptionAsAlt::Off
-			}
-		});
-		let kitty = term.screen().key_flags() != 0;
-		let p = press(grid.options.keyboard, &pressed, composing, option, kitty);
-		let p = if pages || term.screen().at_prompt() {
-			page_scrollback(p)
-		} else {
-			p
-		};
-		// On the alternate screen this goes to the program too, through
-		// the same host policy as any other key.
-		computed_press = Some(match p {
-			Press::Page(dir) if term.screen().alt_screen() => {
-				let key = if dir > 0 {
-					TermKey::PageUp
-				} else {
-					TermKey::PageDown
-				};
-				Press::Send(key, Mods::SHIFT)
-			},
-			_ => p,
-		});
-	});
-	match computed_press {
+	match read(doc, root, &pressed) {
 		None | Some(Press::App) => {},
 		Some(Press::Text) => ev.stop(),
 		Some(press @ Press::Send(..))
@@ -493,6 +448,80 @@ pub fn keydown(doc: &mut Document, root: NodeId, ev: &mut Event) {
 			}
 		},
 	}
+}
+
+/// Types key press `pressed` into grid `root` though its input has no
+/// keyboard focus, so no text input is on to type its character: that goes
+/// as the key's own. Tern's touch client sends a hardware keyboard's keys to
+/// a plugin block this way, as focus would raise the software keyboard.
+///
+/// Whether the grid used the key: not one the host keeps
+/// ([`TermPolicy::keeps`]) or without a running program, nor a character
+/// typed with Option or `AltGr`, which only a text input knows.
+pub fn press_unfocused(doc: &mut Document, root: NodeId, pressed: &KeyPress) -> bool {
+	match read(doc, root, pressed) {
+		None | Some(Press::App) => false,
+		Some(Press::Text) => {
+			let Some(c) = typed_char(pressed.key, pressed.mods.shift).filter(|_| !pressed.mods.alt)
+			else {
+				return false;
+			};
+			commit(doc, root, c.to_string());
+			true
+		},
+		Some(press) => perform(doc, root, pressed, press),
+	}
+}
+
+/// What key press `pressed` does in grid `root` ([`press`]), `None` when the
+/// host keeps it or no program runs.
+fn read(doc: &mut Document, root: NodeId, pressed: &KeyPress) -> Option<Press> {
+	let p = policy(doc, root);
+	if p.keeps.as_ref().is_some_and(|f| f(doc, root, pressed)) {
+		return None;
+	}
+	let pages = p.pages.as_ref().is_some_and(|f| f(doc, root));
+	let mut computed_press = None;
+	lend(doc, root, |grid, ui, term| {
+		let Some(term) = term else {
+			return;
+		};
+		let composing = ui.node(grid.typing.input).input().preedit().is_some();
+		let option = grid.options.option_as_alt.unwrap_or_else(|| {
+			if pressed.mods.alt {
+				OptionAsAlt::for_layout(
+					ui.host_config()
+						.caps
+						.keyboard_layout
+						.map(Atom::text)
+						.as_deref(),
+				)
+			} else {
+				OptionAsAlt::Off
+			}
+		});
+		let kitty = term.screen().key_flags() != 0;
+		let p = press(grid.options.keyboard, pressed, composing, option, kitty);
+		let p = if pages || term.screen().at_prompt() {
+			page_scrollback(p)
+		} else {
+			p
+		};
+		// On the alternate screen this goes to the program too, through
+		// the same host policy as any other key.
+		computed_press = Some(match p {
+			Press::Page(dir) if term.screen().alt_screen() => {
+				let key = if dir > 0 {
+					TermKey::PageUp
+				} else {
+					TermKey::PageDown
+				};
+				Press::Send(key, Mods::SHIFT)
+			},
+			_ => p,
+		});
+	});
+	computed_press
 }
 
 /// Does what key press `pressed` means to grid `root` ([`press`]): sends or
@@ -569,9 +598,8 @@ pub fn commits_as_paste(text: &str) -> bool {
 	chars.next().is_some() && chars.next().is_some() && text.contains(char::is_control)
 }
 
-/// The input's `input`: writes what the text input committed (typed text
-/// as is, several characters with a line break or control character as a
-/// paste, [`commits_as_paste`]) and empties it.
+/// The input's `input`: writes what the text input committed ([`commit`])
+/// and empties it.
 pub fn input(doc: &mut Document, root: NodeId, ev: &Event) {
 	if doc.state::<GridNode>(root).is_none() {
 		return;
@@ -581,6 +609,13 @@ pub fn input(doc: &mut Document, root: NodeId, ev: &Event) {
 		return;
 	}
 	doc.set_input_value(ev.target, "");
+	commit(doc, root, text);
+}
+
+/// Writes `text` to grid `root`'s program: typed text as is, several
+/// characters with a line break or control character as a paste
+/// ([`commits_as_paste`]).
+fn commit(doc: &mut Document, root: NodeId, text: String) {
 	let sending = if commits_as_paste(&text) {
 		Sending::Paste(&text)
 	} else {

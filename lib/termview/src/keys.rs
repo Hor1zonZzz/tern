@@ -280,6 +280,17 @@ const fn is_system_chord(key: Key, held: Held) -> bool {
 	}
 }
 
+/// The character `key` types by itself, a letter in capitals under `shift`;
+/// `None` for a key that types none.
+pub fn typed_char(key: Key, shift: bool) -> Option<char> {
+	match key {
+		Key::Char(c) if shift => Some(c.to_uppercase().next().unwrap_or(c)),
+		Key::Char(c) => Some(c),
+		Key::Space => Some(' '),
+		_ => None,
+	}
+}
+
 /// The terminal key a ⌘ or Windows/Super chord on `key` sends: a letter
 /// unshifted (the encoder adds `shift` back), `None` for keys without one.
 const fn term_key(key: Key, shift: bool) -> Option<TermKey> {

@@ -89,6 +89,7 @@ versions (`src/changelog.rs`).
 
 #### Plugins
 
+- On iPad, iPhone and Android, plugin blocks ignored a hardware keyboard after you tapped them
 - SDKs: Python and TypeScript missed keypad Enter, TypeScript lost the Meta modifier, and Go misread Backspace and some of F13-F20
 - The TypeScript SDK's list of known terminal features omitted image annotation
 - SDKs: modified symbols such as Powerline glyphs were missed, and Alt+Escape was lost before a cut-off key sequence

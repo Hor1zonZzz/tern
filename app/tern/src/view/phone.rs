@@ -1782,6 +1782,11 @@ pub fn back(app: &mut Tern) -> bool {
 	true
 }
 
+/// Whether the drawer covers the panes.
+pub const fn drawer_open(app: &Tern) -> bool {
+	app.phone_ui.bar.open
+}
+
 /// Slides the drawer in, the keyboard in it; transient menus, the palette
 /// and the inbox close.
 pub fn open(app: &mut Tern) {

@@ -1142,6 +1142,9 @@ pub(super) struct KeyContext {
 	/// The extra keys hold modifiers for the next character
 	/// ([`super::extrakeys::text`]).
 	extra_held:     bool,
+	/// Keys go to a plugin block though nothing has focus
+	/// ([`super::softkeys::unfocused_block`]).
+	unfocused:      bool,
 	/// What each pane's grid asks of the app.
 	panes:          stencil_hash::HashMap<u64, PaneKeys>,
 }
@@ -1301,6 +1304,7 @@ pub(super) fn publish(app: &mut Tern) {
 		prefs: prefs::has_focus(app),
 		ended: !prefs::has_focus(app) && app.session.focused().is_some_and(|p| !p.alive()),
 		extra_held: super::extrakeys::holds_mods(app),
+		unfocused: super::softkeys::unfocused_block(app).is_some(),
 		panes,
 		keymap,
 	};
@@ -1720,7 +1724,10 @@ fn keydown_event(doc: &mut Document, ev: &mut Event) {
 	{
 		return;
 	}
-	if claims(doc, &press) {
+	// Tab moves no focus off a block that reads the keys without it.
+	let unfocused =
+		doc.focused().is_none() && KeyContext::current(doc).is_some_and(|ctx| ctx.unfocused);
+	if unfocused || claims(doc, &press) {
 		ev.prevent();
 		ev.stop();
 	}
@@ -1733,11 +1740,14 @@ fn keydown_event(doc: &mut Document, ev: &mut Event) {
 
 /// What the document keydown listener has the app do with `press`
 /// ([`keydown_event`]); views that pass keys on to the window run it too,
-/// having claimed them ([`claims`]).
+/// having claimed them ([`claims`]). What it leaves goes to the block that
+/// reads keys without focus ([`super::softkeys::hardware_key`]).
 pub(super) fn keydown_app(app: &mut Tern, press: &KeyPress, mods: Modifiers, time: f64) {
 	let _span = tracing::trace_span!("keymap_dispatch").entered();
 	if keydown_acts(app, press, mods, time) {
 		app.edited();
+	} else {
+		super::softkeys::hardware_key(app, press);
 	}
 }
 

@@ -1126,8 +1126,9 @@ impl stencil_term::Link for Played {
 	fn clear(&mut self) {}
 }
 
-/// A pane's far end that keeps what the window writes to its program.
-struct Heard(Arc<parking_lot::Mutex<Vec<u8>>>);
+/// A pane's far end that keeps what the window writes to its program (here,
+/// and in the view's tests).
+pub struct Heard(pub Arc<parking_lot::Mutex<Vec<u8>>>);
 
 impl stencil_term::Link for Heard {
 	fn write(&mut self, bytes: &[u8]) {

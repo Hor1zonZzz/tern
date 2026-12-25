@@ -27,12 +27,19 @@
 //! the home indicator and spreads it to the window's edges over the keyboard
 //! (`phone.css`).
 //!
+//! A plugin block reads keys without typing: a tap on it focuses nothing, yet
+//! a hardware keyboard's keys are the focused block's ([`unfocused_block`]),
+//! and reach its program with the software keyboard down ([`hardware_key`]).
+//!
 //! A mouse or trackpad pointer (an iPad's) and every desktop keep the
 //! desktop's rules: a press focuses what it lands on, panes take focus back.
 
 use serde_json::{Value, json};
 use stencil_math::Vec2;
-use stencil_ui::{Document, Event, EventKind, NodeId, PointerButton, PointerType, PressFocus};
+use stencil_ui::{
+	Document, Event, EventKind, KeyPress, NodeId, PointerButton, PointerType, PressFocus,
+	top_layer::InputTrap,
+};
 
 use super::{
 	Tern,
@@ -219,6 +226,39 @@ pub fn resume(app: &mut Tern, engaged: bool) {
 		let_go(app);
 	}
 	follow_focus(app);
+}
+
+/// The plugin block a hardware keyboard's keys go to while nothing holds
+/// keyboard focus.
+///
+/// That is a touch client's focused pane, which takes no focus by itself
+/// ([`may_focus`]), unless something over the panes has the keys. The keymap
+/// scopes commands to it ([`crate::plugins::focused_block`]).
+pub fn unfocused_block(app: &Tern) -> Option<u64> {
+	if !touch_client(app) || app.ui.focused().is_some() {
+		return None;
+	}
+	let block = app.session.focused().filter(|p| p.plugin.is_some())?.id;
+	let covered = super::phone::greets(app)
+		|| super::phone::drawer_open(app)
+		|| super::phone_hosts::is_open(app)
+		|| super::prefs::is_open(app)
+		|| app.ui.layer_owns_keys()
+		|| app.ui.input_trap() >= InputTrap::OverStage
+		|| super::stage::overlay_holds_keys(app)
+		|| super::surface::web_focused(app);
+	(!covered).then_some(block)
+}
+
+/// Sends `press`, a hardware key the window left, to the program of the
+/// [`unfocused_block`], if there is one.
+pub(super) fn hardware_key(app: &mut Tern, press: &KeyPress) {
+	let Some(handle) = unfocused_block(app).and_then(|id| app.stage.grid_handle(id)) else {
+		return;
+	};
+	app.stage.lend_terms(&mut app.session);
+	stencil_termview::press_unfocused(&mut app.ui, handle.root(), press);
+	app.stage.reclaim_terms(&mut app.session);
 }
 
 /// Pane `pane`'s program ended the user's typing: its surface's focus went
@@ -525,7 +565,7 @@ mod tests {
 
 	use super::super::{Tern, phone};
 	use crate::{
-		session::{PluginPane, Session},
+		session::{PluginPane, Session, tests::Heard},
 		settings::Settings,
 	};
 
@@ -707,6 +747,96 @@ mod tests {
 		let field = ui.create(Tag::Input);
 		ui.append(tv, field);
 		assert!(super::types(&app.ui, field), "a block's field types");
+	}
+
+	/// A hardware keyboard's keys reach the plugin block a finger tapped,
+	/// which takes no focus (the software keyboard would come up), until the
+	/// drawer covers it. A terminal's program gets none that way: a tap on it
+	/// focuses it.
+	#[test]
+	fn hardware_keys_reach_a_tapped_plugin_block_without_focus() {
+		use std::sync::Arc;
+
+		use stencil_ui::{Key, Physical};
+
+		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(390.0, 844.0, 1.0);
+		phone::Script::Phone(None)
+			.run(&mut app)
+			.expect("the phone client");
+		let id = app.session.focus_id().expect("a pane");
+		let sent = Arc::new(parking_lot::Mutex::new(Vec::new()));
+		let pane = app.session.pane_mut(id).expect("the pane");
+		pane.term = Some(stencil_term::Terminal::remote(
+			stencil_term::Screen::new(80, 24),
+			Heard(Arc::clone(&sent)),
+			&stencil_term::Inbox::new(),
+		));
+		pane.plugin = Some(PluginPane {
+			kind:       String::from("hello.rail"),
+			args:       Vec::new(),
+			title:      String::from("Rail"),
+			icon:       String::from("puzzle"),
+			fullscreen: false,
+		});
+		app.render();
+		app.ui.update(1000.0);
+
+		let input = |app: &mut Tern, ev| {
+			super::super::keys::publish(app);
+			stencil_window::Doc::ui(app).handle_input(ev);
+			app.stage.reclaim_terms(&mut app.session);
+			app.drain_deferred();
+		};
+		let press = |app: &mut Tern, key, mods| {
+			sent.lock().clear();
+			let physical = Physical::default();
+			input(app, InputEvent::KeyDown { key, mods, repeat: false, physical });
+			input(app, InputEvent::KeyUp { key, mods, physical });
+			String::from_utf8(sent.lock().clone()).expect("UTF-8")
+		};
+		let none = Modifiers::default();
+		let shift = Modifiers { shift: true, ..none };
+
+		let tv = app.stage.grid(&app.ui, id).expect("its grid").root();
+		let Vec2 { x, y } = app.ui.rect(tv).raw().center();
+		let pointer = Pointer {
+			kind: PointerType::Touch,
+			id: 1,
+			pressure: 0.5,
+			primary: true,
+			..Pointer::MOUSE
+		};
+		let button = PointerButton::Primary;
+		input(&mut app, InputEvent::PointerDown { x, y, button, clicks: 1, pointer, mods: none });
+		input(&mut app, InputEvent::PointerUp { x, y, button, pointer, mods: none });
+
+		for (key, mods, bytes) in [
+			(Key::Char('j'), none, "j"),
+			(Key::Char('g'), shift, "G"),
+			(Key::Space, none, " "),
+			(Key::Down, none, "\x1b[B"),
+			(Key::Enter, none, "\r"),
+			(Key::Escape, none, "\x1b"),
+			(Key::Tab, none, "\t"),
+		] {
+			assert_eq!(press(&mut app, key, mods), bytes, "{key:?}");
+			assert_eq!(app.ui.focused(), None, "{key:?} raises no software keyboard");
+		}
+		#[cfg(native)]
+		assert_eq!(crate::plugins::focused_block(&app), Some("hello.rail"), "its commands apply");
+
+		phone::open(&mut app);
+		assert!(phone::drawer_open(&app));
+		app.ui.blur();
+		assert_eq!(press(&mut app, Key::Char('j'), none), "", "the drawer covers it");
+		phone::close(&mut app);
+		app.ui.blur();
+		assert_eq!(press(&mut app, Key::Char('j'), none), "j", "the drawer is gone");
+		app.session.pane_mut(id).expect("the pane").plugin = None;
+		app.render();
+		app.ui.blur();
+		assert_eq!(press(&mut app, Key::Char('j'), none), "", "a terminal needs focus");
 	}
 
 	/// A program putting its focus on no field ends the typing in its pane
