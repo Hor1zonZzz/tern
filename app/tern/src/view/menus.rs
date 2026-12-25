@@ -2068,8 +2068,11 @@ fn open_rename(
 	let raw = rect.raw();
 	if !super::phone::on(app) {
 		place_at(&mut app.ui, pop, raw.x, raw.y + raw.h + 6.0);
-	} else if origin == app.ui.body() || raw.is_empty() {
-		place_at(&mut app.ui, pop, 8.0, 56.0);
+	} else if origin == app.ui.body() || !app.ui.rendered(origin) || raw.is_empty() {
+		// The desktop tab strip is hidden on phones. Use the phone bar's
+		// untransformed height, which includes the top safe-area inset.
+		let top = app.ui.box_size(super::phone::top_bar(app)).h;
+		place_at(&mut app.ui, pop, 8.0, top + 6.0);
 	} else {
 		app.ui.set_layer_anchor_sizing(
 			pop,

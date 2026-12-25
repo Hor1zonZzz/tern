@@ -1,0 +1,16 @@
+# Rename a tab from the iPhone drawer with the status bar and keyboard in view.
+size 390 844 3
+phone
+status-bar 62
+home-indicator 34
+ready
+rename "Build logs"
+click .ph-menu
+wait 600
+click .dw-tab.on right
+wait 400
+click ".pop [role=menuitem]:first-child"
+home-indicator 0
+size 390 470 3
+wait 500
+shot phone-tab-rename

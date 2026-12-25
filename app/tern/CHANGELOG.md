@@ -115,6 +115,7 @@ versions (`src/changelog.rs`).
 
 #### iOS & Android
 
+- On iPhone, the status bar and Dynamic Island could cover the tab rename field opened from the sidebar
 - In Add host, the device's SSH public key could run off the right edge of the screen
 - The file toolbar blocked taps on a video's playback controls on phones; Info is now in the top right corner
 - Videos could go silent after seeking or restarting playback on some Android phones

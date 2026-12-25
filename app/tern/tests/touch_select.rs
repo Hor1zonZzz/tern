@@ -368,6 +368,48 @@ fn a_phone_filter_owns_its_whole_row_and_stays_above_the_sheet_footer() {
 }
 
 #[test]
+fn drawer_tab_rename_clears_the_phone_status_bar() {
+	let dir = tempfile::tempdir().unwrap();
+	let mut session = phone(&dir);
+	const INSET: u16 = 62;
+	run(&mut session, &format!("status-bar {INSET}"));
+	run(&mut session, "home-indicator 34");
+	run(&mut session, r#"rename "Build logs""#);
+	tap(&mut session, ".ph-menu");
+	run(&mut session, "wait 600");
+
+	let ui = &session.app().ui;
+	let row = ui.query_all(".dw-tab.on").unwrap()[0];
+	let at = ui.rect_now(row).raw().center();
+	run(&mut session, &format!("touch down 1 {} {}", at.x, at.y));
+	run(&mut session, "wait 600");
+	run(&mut session, &format!("touch up 1 {} {}", at.x, at.y));
+	run(&mut session, "wait 400");
+	tap(&mut session, ".pop.ctx [role=menuitem]:first-child");
+
+	let assert_safe = |session: &mut Session<Tern>| {
+		let ui = &session.app().ui;
+		let pop = ui.query_all(".tn-rename").unwrap()[0];
+		let rect = ui.rect_now(pop).raw();
+		assert!(
+			rect.y >= f32::from(INSET) && rect.bottom() <= ui.viewport.h,
+			"rename editor {rect:?} is outside the phone's safe area"
+		);
+	};
+	assert_safe(&mut session);
+	keyboard_up(&mut session);
+	assert_safe(&mut session);
+	assert_eq!(value(&mut session, ".tn-rename-in"), "Build logs");
+
+	run(&mut session, r#"commit "Release logs""#);
+	run(&mut session, "key Enter");
+	run(&mut session, "wait 400");
+	let ui = &session.app().ui;
+	let title = ui.query_all(".dw-tab.on .dw-tt").unwrap()[0];
+	assert_eq!(ui.text_content(title), "Release logs");
+}
+
+#[test]
 fn the_drawer_reveals_a_session_that_moved_to_the_top() {
 	let dir = tempfile::tempdir().expect("shots");
 	let mut session = Session::<Tern>::new(Vec::new()).expect("a GPU and a boot");
