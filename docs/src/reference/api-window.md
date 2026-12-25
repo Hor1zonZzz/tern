@@ -878,7 +878,7 @@ type FilesInfo = {
 	root: string?,
 	host: string,
 	selection: { string },
-	tab: "files" | "changes" | "refs",
+	tab: "files" | "changes" | "refs" | "repositories",
 }
 ```
 

@@ -58,10 +58,9 @@ pub(crate) fn deep_stopped() -> (&'static str, String) {
 	("Opened 10,000 rows — stopped", format!("{keys} opens folders up to 10,000 rows at a time"))
 }
 
-/// The Files pane's tabs: the file tree, the repository's working-tree
-/// changes and its refs (the last two only while the pane follows a git
-/// checkout, `crate::view::git`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The file tree, the focused checkout's changes and refs, or the window's
+/// repositories.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FilesTab {
 	/// The file tree.
@@ -71,6 +70,8 @@ pub enum FilesTab {
 	Changes,
 	/// Branches, remotes, tags, stashes, worktrees and submodules.
 	Refs,
+	/// Local checkouts in the window, with their working changes.
+	Repositories,
 }
 
 /// A root: a folder on a host.

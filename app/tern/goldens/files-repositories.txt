@@ -1,0 +1,16 @@
+# Independent checkouts in a parent repo, dirty first, with clean worktrees folded.
+size 1440 900 1
+ready
+files fixture repos
+files width 258
+click .ft-title
+wait 400
+click ".ft-views .ft-view:last-child"
+files wait
+shot files-repositories
+click .ft-repos-fold
+wait 200
+shot files-repositories-expanded
+size 390 844 1
+wait 400
+shot files-repositories-compact

@@ -1112,15 +1112,16 @@ pub fn state(app: &Tern) -> Value {
 		})
 		.collect();
 	let tab = match super::files::tab(app) {
-		FilesTab::Files => Tab::Files,
-		FilesTab::Changes => Tab::Changes,
-		FilesTab::Refs => Tab::Refs,
+		FilesTab::Files => "files",
+		FilesTab::Changes => "changes",
+		FilesTab::Refs => "refs",
+		FilesTab::Repositories => "repositories",
 	};
 	json!({
 		"blocks": blocks,
 		"dialog": dialog::is_open(app),
 		"peek": peek::root(app).is_some_and(|p| app.ui.contains(p)),
-		"files_tab": tab.to_string(),
+		"files_tab": tab,
 		"refs": refs::state(app),
 	})
 }

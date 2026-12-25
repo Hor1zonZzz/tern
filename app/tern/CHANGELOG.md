@@ -15,6 +15,8 @@ versions (`src/changelog.rs`).
 
 ### Added
 
+- **Repositories** in Files shows local checkouts across the window, their branches and working changes; select one to open its Git block
+
 #### Plugins
 
 - Text in native UI can be struck through in its own color with the `strike` style

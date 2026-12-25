@@ -8,13 +8,11 @@
 //! terminals do. Nothing mounts, no thread starts and no file is read
 //! until it first shows.
 //!
-//! Tabs: **Files** (the tree), **Changes** (the working tree's staging
-//! lists and commit composer, [`crate::view::git::changes`]) and **Refs**
-//! (the ref digest, [`crate::view::git::refs`]). They show only while the
-//! pane follows a git checkout ([`crate::view::git::focused_root`]): as
-//! one-click tabs in the title bar over the pane or in its header where
-//! they have room ([`band`]), else dropping down from the title ([`switch`]);
-//! the chosen tab is kept ([`filetree::FilesTab`]). A git tab's body lies
+//! **Changes** and **Refs** follow the focused checkout
+//! ([`crate::view::git::focused_root`]); **Repositories** shows local
+//! checkouts across the window. Views are one-click tabs where they fit
+//! ([`band`]), else drop down from the title ([`switch`]). The chosen tab
+//! is kept ([`filetree::FilesTab`]). A git tab's body lies
 //! over the tree, which stays laid out (hidden, not removed), so coming
 //! back finds its rows and scroll as they were; the tree's keys apply on
 //! the Files tab only.
@@ -61,6 +59,10 @@ pub mod menu;
 pub mod ops;
 pub mod order;
 pub mod phone;
+#[cfg(desktop)]
+mod repository_list;
+#[cfg(desktop)]
+mod repository_scan;
 pub mod rows;
 mod switch;
 
@@ -281,13 +283,17 @@ impl RetainedComponent for FilesPane {
 			<nav class="ft"
 				class:offline={head.offline}
 				class:tabs={head.view_tabs}
+				class:t-git={head.tab != FilesTab::Files}
 				class:t-changes={head.tab == FilesTab::Changes}
 				class:t-refs={head.tab == FilesTab::Refs}
+				class:t-repositories={head.tab == FilesTab::Repositories}
 				aria-label={stencil_i18n::tr!("files_carly.files_mod.files")}>
 				<header class="ft-head" class:pinned={head.pinned}
 					class:segmented={head.header_tabs && head.view_tabs}
+					style:--ft-segments={band::HEADER_WIDTH}
 					style:--ft-pb={head.plugins.len()}>
-					<button class="ft-title" type="button" disabled={(!head.in_repo).then_some(true)}
+					<button class="ft-title" type="button"
+						disabled={(!(cfg!(desktop) || head.in_repo) || head.view_tabs).then_some(true)}
 						title={head.has_root.then_some(head.name.as_str())}
 						on:click={TreeAction::SwitchToggle}>
 						<span class="ft-gl" aria-hidden="true"><i:folder/></span>
@@ -339,21 +345,13 @@ impl RetainedComponent for FilesPane {
 					</div>
 					<div class="ft-views" role="tablist"
 						aria-label={stencil_i18n::tr!("files_carly.files_mod.files_pane")}>
-						<button class="ft-view" class:on={head.tab == FilesTab::Files}
-							role="tab" aria-selected={if head.tab == FilesTab::Files { "true" } else { "false" }}
-							style="--i:0" on:click={TreeAction::ChooseTab(FilesTab::Files)}>
-							<i:files/><span>{stencil_i18n::tr!("files_carly.files_mod.files")}</span>
-						</button>
-						<button class="ft-view" class:on={head.tab == FilesTab::Changes}
-							role="tab" aria-selected={if head.tab == FilesTab::Changes { "true" } else { "false" }}
-							style="--i:1" on:click={TreeAction::ChooseTab(FilesTab::Changes)}>
-							<i:diff/><span>{stencil_i18n::tr!("files_carly.files_mod.changes")}</span>
-						</button>
-						<button class="ft-view" class:on={head.tab == FilesTab::Refs}
-							role="tab" aria-selected={if head.tab == FilesTab::Refs { "true" } else { "false" }}
-							style="--i:2" on:click={TreeAction::ChooseTab(FilesTab::Refs)}>
-							<i:branch/><span>{stencil_i18n::tr!("files_carly.files_mod.branches_and_tags")}</span>
-						</button>
+						for (i, (tab, icon)) in band::choices(head.in_repo).enumerate(), key = tab {
+							<button class="ft-view" class:on={head.tab == tab}
+								role="tab" aria-selected={if head.tab == tab { "true" } else { "false" }}
+								style:--i={i} on:click={TreeAction::ChooseTab(tab)}>
+								<Icon props={icon}/><span>{band::view_name(tab)}</span>
+							</button>
+						}
 					</div>
 				</header>
 				<div class="ft-filter" hidden={!props.filter_on}>
@@ -410,6 +408,10 @@ impl RetainedComponent for FilesPane {
 						aria-label={stencil_i18n::tr!("files_carly.files_mod.changes")} tabindex="-1"/>
 					<div class="ft-tab refs" role="tabpanel"
 						aria-label={stencil_i18n::tr!("files_carly.files_mod.refs")} tabindex="-1"/>
+					if cfg!(desktop) {
+						<div class="ft-tab repositories" role="tabpanel"
+							aria-label={band::view_name(FilesTab::Repositories)} tabindex="-1"/>
+					}
 				</div>
 				<footer class="ft-foot" class:on={!meta_text.is_empty()}>
 					<span class="ft-meta">{meta_text.as_str()}</span>
@@ -510,6 +512,9 @@ pub struct TreeView {
 	pub flyout:   flyout::Flyout,
 	/// The phone's page ([`phone`]).
 	pub phone:    phone::Page,
+	/// The visible Repositories view's worker. Closing the view releases it.
+	#[cfg(desktop)]
+	repositories: Option<repository_scan::Scan>,
 }
 
 /// Walks only direct children along `path` (fixed slots of [`FilesPane`]),
@@ -557,15 +562,10 @@ impl TreeView {
 	}
 }
 
-/// The switcher's `(title, tabs, tab_buttons)` nodes for [`switch`].
-pub(super) fn switch_nodes(app: &Tern) -> Option<(NodeId, NodeId, [NodeId; 3])> {
+/// The switcher's title and view list.
+pub(super) fn switch_nodes(app: &Tern) -> Option<(NodeId, NodeId)> {
 	let head = part(&app.ui, app.tree.root, &["ft-head"])?;
-	let title = part(&app.ui, head, &["ft-title"])?;
-	let tabs = part(&app.ui, head, &["ft-views"])?;
-	let &[b0, b1, b2] = app.ui.children(tabs) else {
-		return None;
-	};
-	Some((title, tabs, [b0, b1, b2]))
+	Some((part(&app.ui, head, &["ft-title"])?, part(&app.ui, head, &["ft-views"])?))
 }
 
 /// Whether the tree (or its filter) has keyboard focus.
@@ -604,14 +604,13 @@ pub fn in_repo(app: &Tern) -> bool {
 	super::git::focused_root(app).is_some()
 }
 
-/// The tab the pane shows: the chosen one, the tree outside a git
-/// checkout.
+/// The chosen view, with checkout-specific views falling back to the tree
+/// outside a checkout.
 pub fn tab(app: &Tern) -> FilesTab {
-	let chosen = app.session.files.tab;
-	if chosen == FilesTab::Files || in_repo(app) {
-		chosen
-	} else {
-		FilesTab::Files
+	match app.session.files.tab {
+		FilesTab::Repositories if cfg!(desktop) => FilesTab::Repositories,
+		tab @ (FilesTab::Changes | FilesTab::Refs) if in_repo(app) => tab,
+		_ => FilesTab::Files,
 	}
 }
 
@@ -622,6 +621,7 @@ pub fn tab_body(app: &Tern, tab: FilesTab) -> NodeId {
 		FilesTab::Files => "ft-body",
 		FilesTab::Changes => "changes",
 		FilesTab::Refs => "refs",
+		FilesTab::Repositories => "repositories",
 	};
 	part(&app.ui, app.tree.root, &["ft-main", class]).unwrap_or_default()
 }
@@ -651,9 +651,9 @@ pub fn show_tab(app: &mut Tern, tab: FilesTab) {
 /// Brings the views' column and the bodies to the tab shown.
 fn sync_tabs(app: &mut Tern) {
 	let repo = in_repo(app);
-	let menu = repo && !band::holds(app);
+	let menu = (cfg!(desktop) || repo) && !band::holds(app);
 	let shown = (tab(app), repo, menu);
-	let Some((_, tabs, _)) = switch_nodes(app) else {
+	let Some((_, tabs)) = switch_nodes(app) else {
 		return;
 	};
 	let had_focus = has_focus(app);
@@ -755,6 +755,11 @@ fn mount(app: &mut Tern) {
 	// the pane mounted in this render).
 	super::git::changes::mount(app);
 	super::git::refs::mount(app);
+	#[cfg(desktop)]
+	{
+		let host = tab_body(app, FilesTab::Repositories);
+		repository_list::mount(&mut app.ui, host);
+	}
 	super::git::changes::sync(app);
 	super::git::refs::sync(app);
 }
@@ -917,6 +922,10 @@ pub fn here(app: &Tern) -> Option<NodeIx> {
 pub fn sync(app: &mut Tern) {
 	let _span = tracing::trace_span!("files_sync").entered();
 	let on_phone = super::phone::on(app);
+	#[cfg(desktop)]
+	if on_phone || !is_open(app) || tab(app) != FilesTab::Repositories {
+		app.tree.repositories = None;
+	}
 	if on_phone || phone::is_open(app) {
 		phone::sync(app);
 	}
@@ -982,6 +991,10 @@ pub fn sync(app: &mut Tern) {
 	sync_rows(app);
 	sync_props(app);
 	sync_tabs(app);
+	#[cfg(desktop)]
+	if tab(app) == FilesTab::Repositories {
+		sync_repositories(app);
+	}
 	// Expansion, scroll and selection go to `files.json` (the store writes
 	// 2 s after the last change, off the UI thread).
 	let generation = app.session.files.generation;
@@ -999,6 +1012,109 @@ pub fn sync(app: &mut Tern) {
 		app.tree.saved = (generation, now);
 		schedule_flush(app);
 	}
+}
+
+/// Scope comes from this window's open panes, pins and recently browsed roots,
+/// not from all checkouts on the machine.
+#[cfg(desktop)]
+fn sync_repositories(app: &mut Tern) {
+	let crate::session::Session { panes, files, .. } = &app.session;
+	let mut folders: Vec<&Path> = panes
+		.iter()
+		.filter(|pane| pane.dir.host.is_none() && hosts::on_this_machine(hosts::host_of(pane.id)))
+		.map(|pane| pane.dir.path.as_path())
+		.chain(
+			files
+				.roots
+				.iter()
+				.map(|root| &root.key)
+				.chain(files.pins.values())
+				.filter(|root| hosts::on_this_machine(root.host))
+				.map(|root| root.path.as_path()),
+		)
+		.filter(|path| path.is_absolute())
+		.collect();
+	folders.sort_unstable();
+	folders.dedup();
+	let into_paths = |folders: Vec<&Path>| folders.into_iter().map(Path::to_path_buf).collect();
+	if let Some(scan) = &mut app.tree.repositories {
+		if !scan
+			.folders()
+			.iter()
+			.map(PathBuf::as_path)
+			.eq(folders.iter().copied())
+		{
+			scan.set_folders(into_paths(folders));
+		}
+	} else {
+		app.tree.repositories = Some(repository_scan::Scan::start(
+			into_paths(folders),
+			app.session.settings.git.git_config(),
+			app.session.waker_for(Capability::FileTree),
+		));
+		show_repositories(app);
+	}
+}
+
+#[cfg(desktop)]
+fn show_repositories(app: &mut Tern) {
+	let Some(scan) = &app.tree.repositories else {
+		return;
+	};
+	let host = tab_body(app, FilesTab::Repositories);
+	repository_list::sync(&mut app.ui, host, scan.rows(), scan.settled());
+}
+
+/// Rechecks the window's checkouts on request or when the window takes focus.
+#[cfg(desktop)]
+pub(super) fn refresh_repositories(app: &Tern) {
+	if let Some(scan) = &app.tree.repositories {
+		scan.refresh();
+	}
+}
+
+/// Whether the visible overview has delivered its initial scan.
+pub(super) fn repositories_settled(app: &Tern) -> bool {
+	#[cfg(desktop)]
+	if tab(app) == FilesTab::Repositories && shows(app) && !super::phone::on(app) {
+		return app
+			.tree
+			.repositories
+			.as_ref()
+			.is_some_and(repository_scan::Scan::settled);
+	}
+	true
+}
+
+/// Focuses a matching Git block anywhere in the window, else opens one beside
+/// the focused pane. No ordinary focus change retargets the list.
+#[cfg(desktop)]
+fn open_repository(app: &mut Tern, path: &Path) {
+	let active = app.session.tab().map(|tab| tab.id);
+	let focused = app.session.focus_id();
+	let id = app
+		.session
+		.panes
+		.iter()
+		.filter_map(|pane| {
+			let tab = app.session.tab_of(pane.id)?;
+			(hosts::on_this_machine(hosts::host_of(pane.id))
+				&& pane
+					.git()
+					.is_some_and(|git| git.root == path && !git.review))
+			.then_some((active != Some(app.session.tabs[tab].id), focused != Some(pane.id), pane.id))
+		})
+		.min()
+		.map(|(_, _, id)| id);
+	if let Some(id) = id {
+		app.session.focus(id);
+	} else {
+		app.session
+			.open_git(stencil_git::repos::Place::local(path.to_owned()));
+	}
+	app.ui.blur();
+	app.render();
+	super::stage::focus_grid(app);
 }
 
 /// Patches [`FilesPane`] with the current props.
@@ -1471,6 +1587,7 @@ fn plugin_input(app: &Tern) -> crate::plugins::FilesInput {
 			FilesTab::Files => "files",
 			FilesTab::Changes => "changes",
 			FilesTab::Refs => "refs",
+			FilesTab::Repositories => "repositories",
 		},
 	}
 }
@@ -1875,6 +1992,15 @@ fn auto_reveal(app: &mut Tern) {
 /// that follow a moved or trashed file).
 pub fn poll(app: &mut Tern) {
 	let _span = tracing::trace_span!("files_poll").entered();
+	#[cfg(desktop)]
+	if app
+		.tree
+		.repositories
+		.as_mut()
+		.is_some_and(repository_scan::Scan::poll)
+	{
+		show_repositories(app);
+	}
 	let start = stencil_window::perf::thread_cpu_ms();
 	let answer = |app: &Tern| {
 		let filter = app.session.files.root().and_then(|r| r.filter.as_ref());

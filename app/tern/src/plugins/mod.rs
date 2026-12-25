@@ -1089,7 +1089,7 @@ pub struct FilesInput {
 	/// The selected rows' paths (folders stand for their selected
 	/// descendants), else the cursor row's; may be empty.
 	pub selection: Vec<String>,
-	/// The tab shown: `files`, `changes` or `refs`.
+	/// The tab shown: `files`, `changes`, `refs` or `repositories`.
 	pub tab:       &'static str,
 }
 

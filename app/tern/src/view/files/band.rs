@@ -5,7 +5,8 @@
 //! shows a git checkout, its views sit there as a small segmented control
 //! (`.tb-fv`, files.css), right aligned a gap before where the pane's edge
 //! lands, fading in there as the pane slides in: Files, Changes and
-//! Branches & tags (unless `file_tree.view_tabs` is off). A click on
+//! Branches & tags and, on desktop, Repositories (unless
+//! `file_tree.view_tabs` is off). A click on
 //! another view shows it; on the one shown, it hides the pane, and the
 //! control fades out where it stands: the pane tools' Files toggle opens it
 //! again.
@@ -89,7 +90,7 @@ pub(super) enum Placement {
 	Header,
 }
 
-/// The three Files views as accessible toggle buttons in either placement.
+/// The Files views as accessible toggle buttons in either placement.
 pub(super) struct Segments;
 
 impl RetainedComponent for Segments {
@@ -116,9 +117,8 @@ impl RetainedComponent for Segments {
 				Placement::Header => "fv-switch ft-fv",
 			};
 			let hide = shown.map_or_default(|_| super::toggle_title(true));
-			let views = VIEWS
-				.into_iter()
-				.map(|(tab, icon)| (tab, icon, view_name(tab), shown == Some(tab)));
+			let views =
+				choices(true).map(|(tab, icon)| (tab, icon, view_name(tab), shown == Some(tab)));
 			ui!(patch doc, root =>
 				<div class={class} class:out={shown.is_none()} inert={shown.is_none()} role="group"
 					aria-label={stencil_i18n::tr!("files_carly.files_mod.files_pane")}>
@@ -138,17 +138,35 @@ impl RetainedComponent for Segments {
 struct Pick(FilesTab);
 
 /// The views, in their segments' order.
-const VIEWS: [(FilesTab, Icon); 3] = [
+const VIEWS: &[(FilesTab, Icon)] = &[
 	(FilesTab::Files, Icon::Files),
 	(FilesTab::Changes, Icon::Diff),
 	(FilesTab::Refs, Icon::Branch),
+	#[cfg(desktop)]
+	(FilesTab::Repositories, Icon::Folder),
 ];
 
-fn view_name(tab: FilesTab) -> std::borrow::Cow<'static, str> {
+/// Header segments are 22px, with 2px gaps and 2px padding on each side.
+pub(super) const HEADER_WIDTH: Length = Length::Px((24 * VIEWS.len() + 2) as f32);
+
+/// The offered views, independent of how the switcher is presented.
+pub(super) fn choices(in_repo: bool) -> impl Iterator<Item = (FilesTab, Icon)> {
+	VIEWS
+		.iter()
+		.copied()
+		.filter(move |(tab, _)| in_repo || !matches!(tab, FilesTab::Changes | FilesTab::Refs))
+}
+
+/// Accessible name and caption shared by the switchers.
+pub(super) fn view_name(tab: FilesTab) -> std::borrow::Cow<'static, str> {
 	match tab {
 		FilesTab::Files => stencil_i18n::tr!("files_carly.files_mod.files"),
 		FilesTab::Changes => stencil_i18n::tr!("files_carly.files_mod.changes"),
 		FilesTab::Refs => stencil_i18n::tr!("files_carly.files_mod.branches_and_tags"),
+		#[cfg(desktop)]
+		FilesTab::Repositories => super::repository_list::label(),
+		#[cfg(not(desktop))]
+		FilesTab::Repositories => unreachable!("not offered on this build"),
 	}
 }
 

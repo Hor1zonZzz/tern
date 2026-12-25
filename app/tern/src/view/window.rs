@@ -1715,6 +1715,8 @@ impl Doc for Tern {
 		super::banners::rearm(self);
 		if focused {
 			crate::filetree::refresh_status(&self.session);
+			#[cfg(desktop)]
+			super::files::refresh_repositories(self);
 			super::git::window_focus(self, true);
 			#[cfg(target_os = "macos")]
 			{

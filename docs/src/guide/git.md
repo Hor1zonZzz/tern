@@ -7,12 +7,28 @@ three places:
   the focused block's checkout, beside it. It shows the commit graph,
   branches, a commit's details and diffs, and your working changes.
 - **The Files pane**'s Changes and Refs tabs, for the same work next to
-  your files ([Files and the Editor](files.md#the-files-pane)).
+  your files ([Files and the Editor](files.md#the-files-pane)). On desktop,
+  its **Repositories** view compares local checkouts across the window.
 - **Review changes**: reviews the focused block's checkout's changes over
   the tab. A click on the branch widget does the same.
 
 `git` commands typed in a shell also show as native views; see [command
 lenses](terminal.md#command-lenses).
+
+## Repositories
+
+In the Files pane, choose **Repositories** in the view switcher (or from the
+folder name at the top of the pane). It looks in the window's local pane
+directories, pinned folders and recently browsed folders. Independent nested
+checkouts and linked worktrees get their own rows; remote folders aren't searched.
+
+Each row shows the checked-out branch and any commits ahead of or behind its
+upstream, plus added and removed lines across staged and unstaged changes.
+Changes without line counts, such as binary files, still put the repository
+above the collapsed **No changes** section. Select a row to focus its Git block
+or open a new one. Use the refresh button to look for new checkouts or update
+status when a filesystem or linked worktree doesn't report changes. On large
+trees, discovery is bounded; open a deeper folder in Files to search it directly.
 
 ## GitHub
 

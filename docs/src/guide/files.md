@@ -36,8 +36,9 @@ sibling to put it there, or move the selection with ⇧⌘↑ and ⇧⌘↓
 menu's **Move**. Tern keeps each folder's order; new files go after the ones
 you placed.
 
-The Files pane also has Changes and Refs tabs for the repository; see
-[Git](git.md).
+The Files pane also has Changes and Refs tabs for the focused checkout.
+On desktop, **Repositories** shows local checkouts across the window.
+See [Git](git.md).
 
 On a remote host, **Files: Upload files to remote folder…** and **Files:
 Download to this machine** move files between the host and your computer.

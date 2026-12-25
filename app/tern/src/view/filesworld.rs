@@ -127,6 +127,9 @@ pub enum Tree {
 	/// files (pinned dates).
 	#[op("git")]
 	Git,
+	/// Independent clean and dirty checkouts nested under a parent repository.
+	#[op("repos")]
+	Repositories,
 	/// 10 000 files in one folder.
 	#[op("wide")]
 	Wide,
@@ -204,7 +207,18 @@ impl Files {
 			},
 			Self::Fixture(tree) => {
 				let name = tree.to_string();
-				return enter(app, &name, fixture(&name, |dir| build(dir, *tree)));
+				let path = fixture(&name, |dir| build(dir, *tree));
+				if *tree != Tree::Repositories {
+					return enter(app, &name, path);
+				}
+				files::set_open(app, true);
+				filetree::pin(
+					&mut app.session,
+					Some(RootKey {
+						host: crate::session::hosts::LOCAL,
+						path: path.map_err(|error| fail(error.to_string()))?,
+					}),
+				);
 			},
 			Self::Synth(n) => {
 				return enter(app, "synth", fixture("synth", |dir| synth(dir, (*n).max(1))));
@@ -331,7 +345,7 @@ impl Files {
 /// Whether the pane has nothing on its way (answers held count as
 /// settled).
 pub(super) fn settled(app: &Tern) -> bool {
-	app.session.files.hold || !app.session.files.busy()
+	(app.session.files.hold || !app.session.files.busy()) && super::files::repositories_settled(app)
 }
 
 /// [`settled`], and the shown root's engine reported the watching `files
@@ -669,6 +683,7 @@ fn build(dir: &Path, tree: Tree) -> io::Result<()> {
 			write("target/debug/tern", "")?;
 			write("build.log", "")?;
 		},
+		Tree::Repositories => build_repositories(dir)?,
 		Tree::Empty => {},
 		Tree::Deep => {
 			for i in 0..40 {
@@ -695,6 +710,45 @@ fn build(dir: &Path, tree: Tree) -> io::Result<()> {
 			write("README.md", "")?;
 		},
 	}
+	Ok(())
+}
+
+/// Builds a parent repo that tracks none of its three independent checkouts.
+fn build_repositories(dir: &Path) -> io::Result<()> {
+	fn git(dir: &Path, args: &[&str]) -> io::Result<()> {
+		let out = std::process::Command::new("git")
+			.current_dir(dir)
+			.args(["-c", "commit.gpgSign=false"])
+			.args(args)
+			.env("GIT_AUTHOR_NAME", "Tern")
+			.env("GIT_AUTHOR_EMAIL", "tern@example.com")
+			.env("GIT_COMMITTER_NAME", "Tern")
+			.env("GIT_COMMITTER_EMAIL", "tern@example.com")
+			.env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+			.env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+			.output()?;
+		out.status
+			.success()
+			.ok_or_else(|| io::Error::other(String::from_utf8_lossy_owned(out.stderr)))
+	}
+
+	std::fs::write(dir.join(".gitignore"), "/api/\n/docs/\n/web/\n")?;
+	for (name, branch) in [("", "main"), ("api", "feature/api"), ("docs", "main"), ("web", "main")] {
+		let root = dir.join(name);
+		std::fs::create_dir_all(&root)?;
+		git(&root, &["init", "-q", "-b", branch])?;
+		std::fs::write(root.join("README.md"), "original\nkeep\n")?;
+		git(&root, &["add", "-A"])?;
+		git(&root, &["commit", "-qm", "Initial"])?;
+	}
+	let api = dir.join("api");
+	git(&api, &["switch", "-qc", "baseline"])?;
+	git(&api, &["commit", "--allow-empty", "-qm", "Upstream change"])?;
+	git(&api, &["switch", "-q", "feature/api"])?;
+	git(&api, &["branch", "--set-upstream-to", "baseline"])?;
+	git(&api, &["commit", "--allow-empty", "-qm", "Local change"])?;
+	std::fs::write(api.join("README.md"), "updated\nkeep\nnew\n")?;
+	std::fs::write(dir.join("web/static.bin"), b"\0binary\n")?;
 	Ok(())
 }
 

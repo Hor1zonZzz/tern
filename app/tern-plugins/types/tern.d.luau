@@ -1962,7 +1962,7 @@ export type FilesInfo = {
 	--- cursor row's; may be empty.
 	selection: { string },
 	--- The tab the pane shows.
-	tab: "files" | "changes" | "refs",
+	tab: "files" | "changes" | "refs" | "repositories",
 }
 
 --- Window only: a Files pane header button for `tern.files.button`.

@@ -39038,3 +39038,27 @@ zh-Hans = "已将 {name} 移动到 {folder}/"
 en = "Moved {count} items to {folder}/"
 tr = "{count} öğe {folder}/ klasörüne taşındı"
 zh-Hans = "已将 {count} 个项目移动到 {folder}/"
+
+[files_carly.repository_list.repositories]
+en = "Repositories"
+
+[files_carly.repository_list.refresh]
+en = "Refresh repositories"
+
+[files_carly.repository_list.empty]
+en = "No local repositories found"
+
+[files_carly.repository_list.scanning]
+en = "Looking for local repositories…"
+
+[files_carly.repository_list.unreadable]
+en = "Couldn’t read repository status"
+
+[files_carly.repository_list.ahead]
+en = "Ahead by {count}"
+
+[files_carly.repository_list.behind]
+en = "Behind by {count}"
+
+[files_carly.repository_list.no_line_counts]
+en = "Line counts unavailable"

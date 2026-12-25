@@ -218,10 +218,10 @@
 			--ft-kept: 2;
 			--ft-rv: 1;
 		}
-		/* the switcher's three 22px segments, their gaps and its padding, and the gap after it; More holds the pin */
+		/* Reserve the segments and the gap after them; More holds the pin. */
 		&.segmented {
 			--ft-rv: 1;
-			--ft-sw: calc(74px + var(--ft-hg));
+			--ft-sw: calc(var(--ft-segments) + var(--ft-hg));
 		}
 	}
 	/* The view switcher stands beside Hide on every tab, and the tools that come and go fade in before it, over the
@@ -454,7 +454,7 @@
 		}
 	}
 
-	/* ---------- views: Files · Changes · Branches & tags (view/files/switch.rs), offered only in a git checkout (.on). They
+	/* ---------- views (view/files/switch.rs), offered when more than one view is available (.on). They
    drop out of the header's title as one body with it (.open on both): the title takes the body's face and squares its
    foot, and the column hangs from it, left-aligned, its corner under the title square and a concave shoulder joining
    the two where either is wider (-stencil-bridge). The column unrolls downward as its rows arrive one after another; it
@@ -531,10 +531,7 @@
 			}
 			&.on {
 				color: var(--t1);
-				background-color: var(--accent-tint);
-				.ico {
-					color: var(--accent-ink);
-				}
+				background-color: var(--fill-3);
 			}
 		}
 		&.open .ft-view {
@@ -572,33 +569,23 @@
 			box-shadow: none;
 		}
 		.ft.t-changes &.changes,
-		.ft.t-refs &.refs {
+		.ft.t-refs &.refs,
+		.ft.t-repositories &.repositories {
 			display: flex;
 		}
 	}
 	/* opacity as well: rows set their twisties visible, which visibility alone would let through */
 	.ft {
-		&.t-changes .ft-body,
-		&.t-changes .ft-path,
-		&.t-changes .ft-ta,
-		&.t-changes .ft-state,
-		&.t-refs .ft-body,
-		&.t-refs .ft-path,
-		&.t-refs .ft-ta,
-		&.t-refs .ft-state {
+		&.t-git :is(.ft-body, .ft-path, .ft-ta, .ft-state) {
 			visibility: hidden;
 			opacity: 0;
 			pointer-events: none;
 		}
-		&.t-changes .ft-filter,
-		&.t-refs .ft-filter,
-		&.t-changes .ft-rv:not(.ft-plugin),
-		&.t-refs .ft-rv:not(.ft-plugin) {
+		&.t-git :is(.ft-filter, .ft-foot, .ft-rv:not(.ft-plugin)) {
 			display: none;
 		}
 		/* …so the name keeps the room those tools would have taken */
-		&.t-changes .ft-head,
-		&.t-refs .ft-head {
+		&.t-git .ft-head {
 			--ft-kept: 1;
 			--ft-rv: 0;
 		}
