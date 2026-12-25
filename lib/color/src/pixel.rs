@@ -181,6 +181,17 @@ impl Rgba8 {
 		cast_vec(bytes)
 	}
 
+	/// The opaque color this one shows as when composited over `ground`, per
+	/// sRGB channel as CSS blends.
+	pub fn over(self, ground: Rgb8) -> Rgb8 {
+		let alpha = f32::from(self.a()) / 255.0;
+		let top = self.rgb();
+		Rgb8(std::array::from_fn(|at| {
+			let (from, to) = (f32::from(ground.0[at]), f32::from(top.0[at]));
+			(from + (to - from) * alpha).round() as u8
+		}))
+	}
+
 	/// Premultiplies the color channels by alpha, rounded.
 	#[inline]
 	pub const fn premultiply(self) -> PremulRgba8 {

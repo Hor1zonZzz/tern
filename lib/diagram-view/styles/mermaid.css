@@ -1,8 +1,10 @@
-/* the palette drawings draw in (diagram.rs, figure/): mermaid diagrams take the paper (their
-   ground, behind edge labels: a host framing one fills the frame with it), ink, quiet ink, node
-   fill, outlines and accent; SVG figures all but the paper, plus status and categorical colors.
-   Hosts restyle them where their drawings sit */
+/* the palette drawings draw in (diagram.rs, figure/): mermaid diagrams take the paper (what they
+   are drawn on, behind edge labels: a host framing one fills the frame with it), the ground a
+   translucent paper shows over, ink, quiet ink, node fill, outlines and accent; SVG figures all but
+   the paper and ground, plus status and categorical colors. Hosts restyle them where their drawings
+   sit */
 :root {
+	--fig-ground: var(--bg-3);
 	--fig-paper: var(--bg-4);
 	--fig-fg: var(--t1);
 	--fig-muted: var(--t3);

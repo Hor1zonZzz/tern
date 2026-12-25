@@ -11,7 +11,8 @@
 //! `--fig-surface`, `--fig-border` and `--fig-accent` tokens its element's
 //! style holds ([`SHEET`](crate::SHEET) sets them from the kit's on `:root`,
 //! hosts restyle them), each unset one the kit's for the document's
-//! appearance. The colors are part of a drawing's identity: a theme switch
+//! appearance. A translucent `--fig-paper` (a card's wash on glass) shows over
+//! `--fig-ground`. The colors are part of a drawing's identity: a theme switch
 //! draws the diagram again, the last drawing standing in until it lands. Its
 //! layout is the same in every theme, so sizes come from any.
 //!
@@ -536,21 +537,35 @@ const fn kit_theme(appearance: Appearance) -> Theme {
 const INKS: [&str; 6] =
 	["--fig-paper", "--fig-fg", "--fig-muted", "--fig-surface", "--fig-border", "--fig-accent"];
 
-/// A diagram element's [`INKS`] as last read: parsed again only when one
-/// changes.
+/// The token of what lies under a translucent paper.
+const GROUND: &str = "--fig-ground";
+
+/// A diagram element's [`INKS`] and [`GROUND`] as last read: parsed again only
+/// when one changes.
 #[derive(Default)]
-struct Inks([VarColor; INKS.len()]);
+struct Inks {
+	/// The [`INKS`], in their order.
+	colors: [VarColor; INKS.len()],
+	/// The [`GROUND`].
+	ground: VarColor,
+}
 
 impl Inks {
 	/// The colors `style` holds, each unset (or not a color) one `base`'s.
-	/// The paper is taken opaque.
+	/// The paper is composited over the ground, whose own alpha is dropped: a
+	/// glass window thins its pane's color, it does not change it.
 	fn theme(&mut self, style: &ComputedStyle, base: &Theme) -> Theme {
-		for (color, name) in self.0.iter_mut().zip(INKS) {
+		for (color, name) in self.colors.iter_mut().zip(INKS) {
 			color.sync(style, name);
 		}
-		let ink = |at: usize, or: Rgba8| self.0[at].color().map_or(or, |c| c.to_rgba8());
+		self.ground.sync(style, GROUND);
+		let ground = self
+			.ground
+			.color()
+			.map_or(base.paper, |c| c.to_rgba8().rgb());
+		let ink = |at: usize, or: Rgba8| self.colors[at].color().map_or(or, |c| c.to_rgba8());
 		Theme {
-			paper:   self.0[0].color().map_or(base.paper, |c| c.to_rgba8().rgb()),
+			paper:   ink(0, base.paper.into()).over(ground),
 			fg:      ink(1, base.fg),
 			muted:   ink(2, base.muted),
 			surface: ink(3, base.surface),
@@ -1103,9 +1118,40 @@ fn record(cx: &mut PaintCx<'_>, shot: &Shot, fit: DiagramFit) {
 
 #[cfg(test)]
 mod tests {
+	use stencil_color::Rgb8;
 	use stencil_ui::Document;
 
 	use super::*;
+
+	/// A floating panel's paper is a 3% wash of its text ink: the diagram
+	/// draws on that wash over the ground, not on the ink itself.
+	#[test]
+	fn translucent_paper_shows_over_its_ground() {
+		let mut doc = Document::new();
+		let host = doc.create(Tag::Div);
+		doc.append(doc.body(), host);
+		let svg = doc.create(Tag::Svg);
+		doc.append(host, svg);
+		let wash = "rgb(from var(--fig-fg) r g b/3%)";
+		for (appearance, ink, paper, ground, expected) in [
+			(Appearance::Light, "#3b4252", wash, "#eceff4", 0xe6eaef),
+			(Appearance::Dark, "#eceff4", wash, "#2e3440", 0x343a46),
+			// A glass window's thinned pane keeps its color.
+			(Appearance::Dark, "#eceff4", wash, "rgb(46 52 64/30%)", 0x343a46),
+			// An opaque paper covers any ground.
+			(Appearance::Light, "#3b4252", "#e1e7ed", "#2e3440", 0xe1e7ed),
+			// No ground: the kit's paper.
+			(Appearance::Light, "#3b4252", "transparent", "initial", 0xffffff),
+		] {
+			appearance.apply(&mut doc);
+			doc.set_style(host, format!("--fig-ground:{ground};--fig-fg:{ink};--fig-paper:{paper}"));
+			doc.update(0.0);
+			let theme = theme_at(&doc, svg);
+			let case = format!("{appearance:?} {paper} over {ground}");
+			assert_eq!(theme.paper, Rgb8::from_u32(expected), "{case}");
+			assert!(theme.fg.rgb().contrast(theme.paper) >= 4.5, "{case}");
+		}
+	}
 
 	/// `DiagramView::mount` and `patch_component` work directly on `&mut
 	/// Document`.

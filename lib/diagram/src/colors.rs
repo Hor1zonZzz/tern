@@ -78,7 +78,7 @@ impl Inks {
 	/// `theme`'s inks.
 	pub fn of(theme: &Theme) -> Self {
 		let paper = theme.paper;
-		let on = |color: Rgba8| over(color, paper);
+		let on = |color: Rgba8| color.over(paper);
 		let (border, muted, surface, accent) =
 			(on(theme.border), on(theme.muted), on(theme.surface), on(theme.accent));
 		Self {
@@ -93,11 +93,6 @@ impl Inks {
 			wash: mix(paper, accent, 0.14),
 		}
 	}
-}
-
-/// `color` composited over opaque `ground`.
-fn over(color: Rgba8, ground: Rgb8) -> Rgb8 {
-	mix(ground, color.rgb(), f32::from(color.a()) / 255.0)
 }
 
 /// `from` moved `t` of the way to `to`, per sRGB channel.
@@ -282,11 +277,11 @@ fn tame_color(color: Rgba8, role: Role, under: Rgb8, inks: &Inks) -> Rgb8 {
 	match role {
 		Role::Fill => {
 			let Oklch([paper, ..]) = inks.paper.to_oklch();
-			bound(over(color, inks.paper), paper - WASH_SPREAD..=paper + WASH_SPREAD, WASH_CHROMA)
+			bound(color.over(inks.paper), paper - WASH_SPREAD..=paper + WASH_SPREAD, WASH_CHROMA)
 		},
-		Role::Stroke => bound(over(color, inks.paper), 0.0..=1.0, LINE_CHROMA)
+		Role::Stroke => bound(color.over(inks.paper), 0.0..=1.0, LINE_CHROMA)
 			.with_contrast(inks.paper, LINE_CONTRAST),
-		Role::Text => over(color, under).with_contrast(under, TEXT_CONTRAST),
+		Role::Text => color.over(under).with_contrast(under, TEXT_CONTRAST),
 	}
 }
 

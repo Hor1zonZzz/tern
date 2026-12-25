@@ -568,6 +568,8 @@
 	   ancestor while its figure is still being built (diagram.rs) */
 	.sf-md,
 	.sf-image {
+		/* on what floats the card is a wash (themes.css): the glass lies over the pane */
+		--fig-ground: var(--bg-3);
 		--fig-paper: var(--bg-4);
 		--fig-fg: var(--omp-text, var(--tv-fg, var(--t1)));
 		--fig-muted: var(--omp-muted, var(--sf-c-muted));

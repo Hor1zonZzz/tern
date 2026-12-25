@@ -13,6 +13,10 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Fixed
+
+- Mermaid diagrams in plan reviews and other floating panels were a solid block with unreadable labels
+
 ## 1.0.4
 
 ### Added
