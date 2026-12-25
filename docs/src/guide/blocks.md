@@ -14,6 +14,13 @@ inspector. **New browser picture in picture** ⌥⇧⌘B (Ctrl+Alt+Shift+B) floa
 a page over your blocks, and **Open URL in split** opens an address beside
 the focused block.
 
+**Page zoom: Increase**, **Decrease** and **Reset** in the command palette
+change only the focused browser tab. Use ⌥⌘=, ⌥⌘− and ⌥⌘0 (Ctrl+Alt+Shift
+with `=`, `-` and `0` on Windows and Linux), or pinch over the page on a
+trackpad. The page reflows at the new zoom without changing the terminal's
+text size. Each tab keeps its own zoom; resetting returns it to the app's
+normal scale.
+
 Web links in terminal output open in a browser block unless Settings ›
 General › Links › Open web links in says Default browser.
 

@@ -318,6 +318,15 @@ pub enum Command {
 	/// Windows).
 	#[key(label = "core.commands.inspect_page", icon = Icon::Code)]
 	InspectPage,
+	/// Zoom in on the focused browser tab without changing the app's font size.
+	#[key(label = "core.commands.page_zoom_in", icon = Icon::ZoomIn)]
+	PageZoomIn,
+	/// Zoom out on the focused browser tab without changing the app's font size.
+	#[key(label = "core.commands.page_zoom_out", icon = Icon::ZoomOut)]
+	PageZoomOut,
+	/// Restore the focused browser tab's default page zoom.
+	#[key(label = "core.commands.page_zoom_reset", icon = Icon::Undo)]
+	PageZoomReset,
 	/// Split the focused pane side by side.
 	#[key(label = "core.commands.split_right", icon = Icon::Split)]
 	SplitRight,
@@ -1938,8 +1947,9 @@ impl Command {
 			Self::EditDraft => super::draft::available(app),
 			// The focused chat shows a tray with cards.
 			Self::FocusGlance => super::surface::has_glance(app),
-			// A browser block to inspect.
-			Self::InspectPage => super::browser::focused(app),
+			Self::InspectPage | Self::PageZoomIn | Self::PageZoomOut | Self::PageZoomReset => {
+				super::browser::focused(app)
+			},
 			// Only hosts that open the pet's window.
 			Self::Clawdi => cfg!(any(target_os = "macos", target_os = "linux", windows)),
 			// Only hosts that open the devtools' window, in builds with them.
@@ -2235,6 +2245,9 @@ impl Command {
 				super::browser::inspect(app);
 				return;
 			},
+			Self::PageZoomIn => super::zoom::step_page(app, super::zoom::PageZoom::In),
+			Self::PageZoomOut => super::zoom::step_page(app, super::zoom::PageZoom::Out),
+			Self::PageZoomReset => super::zoom::step_page(app, super::zoom::PageZoom::Reset),
 			Self::SplitRight => s.split(Axis::Row),
 			Self::SplitDown => s.split(Axis::Column),
 			Self::ClosePane => {

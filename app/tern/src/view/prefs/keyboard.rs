@@ -1164,7 +1164,10 @@ fn hint(action: &Action) -> String {
 		Action::Code(_) => tr!("prefs.keyboard.context_code"),
 		Action::Markdown(_) => tr!("prefs.keyboard.context_markdown"),
 		Action::Git(_) => tr!("prefs.keyboard.context_git"),
-		Action::Browser(_) => tr!("prefs.keyboard.context_browser"),
+		Action::Browser(_)
+		| Action::Run(Command::PageZoomIn | Command::PageZoomOut | Command::PageZoomReset) => {
+			tr!("prefs.keyboard.context_browser")
+		},
 		Action::Sqlite(_) => tr!("prefs.keyboard.context_sqlite"),
 		Action::Notebook(_) => tr!("prefs.keyboard.context_notebook"),
 		Action::Board(_) => tr!("prefs.keyboard.context_board"),
@@ -1301,6 +1304,9 @@ const fn topic(command: Command) -> usize {
 		| Command::OpenUrlInSplit
 		| Command::FocusAddress
 		| Command::InspectPage
+		| Command::PageZoomIn
+		| Command::PageZoomOut
+		| Command::PageZoomReset
 		| Command::SplitRight
 		| Command::SplitDown
 		| Command::ClosePane

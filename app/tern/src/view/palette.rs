@@ -2003,6 +2003,10 @@ fn command_items(app: &Tern, query: &str) -> Vec<Item> {
 			Command::FontUp | Command::FontDown | Command::FontReset => {
 				format!("{}px", s.settings.font_size)
 			},
+			Command::PageZoomReset => s
+				.focused()
+				.and_then(crate::session::Pane::page)
+				.map_or_default(|p| format!("{:.0}%", 100.0 * p.zoom)),
 			Command::ShowPreviousTab => s.previous_tab().map_or_default(|i| s.tab_title(&s.tabs[i])),
 			Command::ReopenClosedTab => s.closed_tabs().next().map_or_default(|c| c.title.clone()),
 			Command::SwitchHost => s

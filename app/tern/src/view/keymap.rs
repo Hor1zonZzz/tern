@@ -641,6 +641,11 @@ pub const DEFAULTS: &[(&str, Action)] = &[
 	("pc:ctrl+r", Action::Browser(BrowserKey::Reload)),
 	("pc:f5", Action::Browser(BrowserKey::Reload)),
 	("pc:ctrl+f", Action::Browser(BrowserKey::Find)),
+	// Browser page zoom leaves the regular font size shortcuts alone.
+	("alt+cmd+equal", Action::Run(Command::PageZoomIn)),
+	("apple:alt+shift+cmd+equal", Action::Run(Command::PageZoomIn)),
+	("alt+cmd+minus", Action::Run(Command::PageZoomOut)),
+	("alt+cmd+digit_0", Action::Run(Command::PageZoomReset)),
 	("pc:ctrl+shift+]", Action::Run(Command::NextPane)),
 	("cmd+]", Action::Run(Command::NextPane)),
 	("pc:ctrl+shift+[", Action::Run(Command::PrevPane)),
@@ -3157,7 +3162,12 @@ mod tests {
 			// Only in a chat with a glance.
 			Action::Run(Command::FocusGlance) => return (&[Place::Terminal], true),
 			Action::Run(Command::FocusAddress) => &[Place::Code, Place::Markdown, Place::Browser],
-			Action::Run(Command::InspectPage) => &[Place::Browser],
+			Action::Run(
+				Command::InspectPage
+				| Command::PageZoomIn
+				| Command::PageZoomOut
+				| Command::PageZoomReset,
+			) => &[Place::Browser],
 			Action::Run(Command::InsertPath) => &[Place::Terminal, Place::Code, Place::Markdown],
 			Action::Run(
 				Command::Save

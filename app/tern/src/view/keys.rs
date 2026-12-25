@@ -646,6 +646,9 @@ fn editor_claim(mode: Mode, action: &Action) -> Option<bool> {
 		| Action::FindStep(_)
 		| Action::Run(
 			Command::InspectPage
+			| Command::PageZoomIn
+			| Command::PageZoomOut
+			| Command::PageZoomReset
 			| Command::KeepQuick
 			| Command::FocusGlance
 			| Command::ReleaseScreen
@@ -859,6 +862,9 @@ fn applies_at(app: &Tern, here: &Here<'_>, action: &Action) -> bool {
 		Action::Run(Command::FocusGlance) => super::surface::has_glance(app),
 		Action::Run(Command::FocusAddress) => browser || file.is_some(),
 		Action::Run(Command::InspectPage) => browser,
+		Action::Run(Command::PageZoomIn | Command::PageZoomOut | Command::PageZoomReset) => {
+			browser && !here.over_stage && draft.is_none() && !super::files::has_focus(app)
+		},
 		// Only while a screen block drives its host; elsewhere the program
 		// gets the keys.
 		Action::Run(Command::ReleaseScreen) => super::screen::controlled(app),
@@ -2758,6 +2764,56 @@ mod tests {
 		assert_eq!(resolve(&app, &reload), None, "⌘R / Ctrl+R is the program's in a terminal");
 		if keyboard.is_pc() {
 			assert_eq!(resolve(&app, &back), None, "Alt+← is the program's in a terminal");
+		}
+	}
+
+	#[test]
+	fn page_zoom_keys_change_only_the_focused_browser_tab() {
+		use stencil_webview::WebDocument as _;
+
+		use crate::{session::file::Where, settings::Settings};
+
+		let dir = tempfile::tempdir().expect("tmp");
+		let font_size = crate::settings::DEFAULT_FONT + 2;
+		let settings = Settings { shell: String::from("/bin/sh"), font_size, ..Default::default() };
+		let modifiers = mods(settings.keyboard().is_pc(), false, true, true);
+		let mut app =
+			Tern::new(crate::session::Session::new(settings, dir.path().to_path_buf(), true));
+		app.ui.set_viewport(1280.0, 800.0, 1.0);
+		apply(&mut app);
+		let shell = app.session.focus_id().expect("the shell block");
+		let peer = app.session.new_browser("https://a.example/", Where::Beside);
+		let browser = app.session.new_browser("https://b.example/", Where::Beside);
+		assert!(app.session.open_web_tab(browser, "https://c.example/", 0));
+		app.render();
+
+		let zoom = |app: &Tern, id| {
+			let page = app
+				.stage
+				.registered::<stencil_kit::browser::Browser>(id)
+				.and_then(|view| view.page(&app.ui))
+				.expect("the block's view");
+			app.ui.web_slot(page).expect("its web view").page_zoom
+		};
+		let base = super::super::zoom::factor(&app);
+		for (key, level) in [('-', 0.9), ('-', 0.8), ('-', 0.75), ('0', 1.0), ('=', 1.1), ('=', 1.25)]
+		{
+			type_key(&mut app, &letter(key, modifiers));
+			super::super::browser::sync(&mut app);
+			assert_eq!(zoom(&app, browser), base * level, "{key} changes the shown page");
+		}
+		assert_eq!(app.session.focus_id(), Some(browser));
+		assert_eq!(app.session.settings.font_size, font_size);
+		assert_eq!(zoom(&app, peer), base, "the other browser block stays at its own zoom");
+
+		super::super::browser::edit_tabs(&mut app, browser, stencil_kit::browser::TabEdit::Select(0));
+		super::super::browser::sync(&mut app);
+		assert_eq!(zoom(&app, browser), base, "the other tab stays at its own zoom");
+
+		app.session.focus(shell);
+		app.render();
+		for key in ['-', '=', '0'] {
+			assert_eq!(resolve(&app, &letter(key, modifiers)), None, "{key} stays the terminal's");
 		}
 	}
 

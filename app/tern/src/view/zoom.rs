@@ -15,7 +15,7 @@
 //! surface and in a block beside it; their text in the terminal's face
 //! keeps the terminal's size. File editors have their own zoom. Browser blocks'
 //! pages take the same ratio as a page zoom (`browser::sync`), times the
-//! block's own: a pinch over a page zooms that page alone ([`magnify_page`]). A
+//! block's own: a pinch or a page zoom command zooms that page alone. A
 //! notebook's cells follow the notebook's text size instead (`--nb-zoom`:
 //! the terminal's font size until ⌘+ ⌘− change it in that block). Dims and
 //! backdrops, dragged widths (the Files pane) and live thumbnails stay
@@ -145,6 +145,40 @@ pub fn step_font(app: &mut Tern, by: Option<i16>) {
 	}
 }
 
+/// A discrete change to the focused browser tab's zoom.
+pub(super) enum PageZoom {
+	In,
+	Out,
+	Reset,
+}
+
+impl PageZoom {
+	fn apply(self, zoom: f32) -> f32 {
+		const LEVELS: [f32; 11] = [0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5];
+		match self {
+			Self::In => LEVELS
+				.into_iter()
+				.find(|&level| level > zoom)
+				.unwrap_or(PAGE_RANGE.1),
+			Self::Out => LEVELS
+				.into_iter()
+				.rfind(|&level| level < zoom)
+				.unwrap_or(PAGE_RANGE.0),
+			Self::Reset => 1.0,
+		}
+	}
+}
+
+/// Steps or resets the focused tab's page zoom without changing the app's font
+/// size.
+pub(super) fn step_page(app: &mut Tern, step: PageZoom) {
+	if let Some(pane) = app.session.focused()
+		&& let Some(page) = pane.page()
+	{
+		app.session.set_page_zoom(pane.id, step.apply(page.zoom));
+	}
+}
+
 /// Listens for pinches anywhere in the window.
 pub fn mount(app: &mut Tern) {
 	let body = app.ui.body();
@@ -252,6 +286,15 @@ mod tests {
 		assert_eq!(sized(14, 1.02), 14);
 		assert_eq!(sized(14, 0.01), min);
 		assert_eq!(sized(14, 100.0), max);
+	}
+
+	#[test]
+	fn discrete_page_zoom_uses_the_next_level_and_stops_at_the_limits() {
+		let (min, max) = PAGE_RANGE;
+		assert_eq!(PageZoom::In.apply(1.05), 1.1);
+		assert_eq!(PageZoom::Out.apply(1.05), 1.0);
+		assert_eq!(PageZoom::In.apply(max), max);
+		assert_eq!(PageZoom::Out.apply(min), min);
 	}
 
 	#[test]

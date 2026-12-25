@@ -13,6 +13,10 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Added
+
+- **Browser page zoom**: zoom the focused browser tab without resizing your terminal; search for Page zoom in the command palette
+
 ## 1.0.4
 
 ### Added

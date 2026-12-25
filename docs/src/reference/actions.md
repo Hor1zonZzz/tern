@@ -244,6 +244,9 @@ Every command can be overridden. The override is consulted at the top of the com
 | `increase_font_size` | Increase font size | ⌘=, ⇧⌘= | Ctrl+Shift+= | |
 | `decrease_font_size` | Decrease font size | ⌘- | Ctrl+Shift+- | |
 | `reset_font_size` | Reset font size | ⌘0 | Ctrl+Shift+Backspace | |
+| `page_zoom_in` | Page zoom: Increase | ⌥⌘=, ⌥⇧⌘= | Ctrl+Alt+Shift+= | Focused browser tab only |
+| `page_zoom_out` | Page zoom: Decrease | ⌥⌘− | Ctrl+Alt+Shift+- | Focused browser tab only |
+| `page_zoom_reset` | Page zoom: Reset | ⌥⌘0 | Ctrl+Alt+Shift+0 | Restores the focused browser tab to the app's normal scale |
 | `theme` | Change theme… | ⌃⌘T | Ctrl+Shift+M | |
 | `opacity` | Change opacity… | | | |
 | `blur` | Change blur… | | | |

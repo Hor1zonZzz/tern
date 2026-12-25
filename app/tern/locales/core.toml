@@ -2700,6 +2700,15 @@ vi = "Workplane mới"
 zh-Hans = "新建工作面"
 zh-Hant = "新增工作平面"
 
+[core.commands.page_zoom_in]
+en = "Page zoom: Increase"
+
+[core.commands.page_zoom_out]
+en = "Page zoom: Decrease"
+
+[core.commands.page_zoom_reset]
+en = "Page zoom: Reset"
+
 [core.commands.focus_address]
 en = "Focus address field"
 ar = "نقل التركيز إلى حقل العنوان"
