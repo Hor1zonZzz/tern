@@ -976,6 +976,14 @@ impl Grid {
 		self.visible.clone()
 	}
 
+	/// The row demand (including overscan) and model columns currently painted.
+	pub fn demand(&self) -> (Range<usize>, impl DoubleEndedIterator<Item = usize> + '_) {
+		let columns = &self.columns.shown;
+		let frozen = columns.get(..self.columns.frozen).unwrap_or_default();
+		let scrolled = columns.get(self.colwin.clone()).unwrap_or_default();
+		(self.needed.clone(), frozen.iter().chain(scrolled).copied())
+	}
+
 	/// The selection.
 	pub const fn selection(&self) -> &GridSelection {
 		&self.sel

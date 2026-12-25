@@ -116,6 +116,8 @@ kinds! {
 	Kv = "kv": "An aligned key/value list.",
 	Stats = "stats": "A well of stat tiles: label, value, sub line.",
 	Table = "table": "A table.",
+	Grid = "grid": "A read-only native data grid that requests visible cells.",
+	GridPage = "grid-page": "One page of cells supplied to a data grid.",
 	Tree = "tree": "A disclosure tree.",
 	Json = "json": "A JSON value as a folding tree: small containers on one row, larger ones as previews.",
 	Badge = "badge": "A pill chip.",

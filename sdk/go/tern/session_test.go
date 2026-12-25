@@ -272,6 +272,9 @@ func TestEventsCarryNewKindsPayloads(t *testing.T) {
 	if e := decode(`{"ev":"range","id":"p","from":1200,"to":1236}`).(*Range); e.From != 1200 || e.To != 1236 || e.Target() != "p" {
 		t.Errorf("picker range %+v", e)
 	}
+	if e := decode(`{"ev":"range","id":"g","from":16,"to":32,"colFrom":0,"colTo":8,"revision":"r2"}`).(*Range); e.ColFrom == nil || *e.ColFrom != 0 || e.ColTo == nil || *e.ColTo != 8 || e.Revision == nil || *e.Revision != "r2" {
+		t.Errorf("grid range %+v", e)
+	}
 	if e := decode(`{"ev":"select","sf":"s1","id":"l","item":"main.l.a"}`).(*Select); e.Item != "main.l.a" || e.Surface() != "s1" {
 		t.Errorf("list select %+v", e)
 	}

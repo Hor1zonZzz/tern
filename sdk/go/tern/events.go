@@ -222,13 +222,17 @@ type Select struct {
 	Values Values `json:"values,omitempty"`
 }
 
-// Range is a windowed picker asking for entries From (inclusive) to To
-// (exclusive) of its list.
+// Range is a picker or grid asking for rows From (inclusive) to To (exclusive).
 type Range struct {
 	EventBase
 	ID   string `json:"id"`
 	From int    `json:"from"`
 	To   int    `json:"to"`
+	// ColFrom and ColTo give the grid's half-open column range; nil for a picker.
+	ColFrom *int `json:"colFrom,omitempty"`
+	ColTo   *int `json:"colTo,omitempty"`
+	// Revision identifies the grid's source order; nil for a picker.
+	Revision *string `json:"revision,omitempty"`
 }
 
 // Activate reports an activate action; for a list's item ID is the list.

@@ -1,0 +1,5 @@
+# The program fills a native grid after its first range request.
+ready
+surface-play "goldens/fixtures/tsp-data-grid.jsonl" paced
+wait 500
+shot tsp-data-grid

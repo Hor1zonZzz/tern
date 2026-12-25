@@ -2,6 +2,20 @@
    kv, table, tree. Surface text is the terminal mono face at --sf-fs/--sf-lh;
    headers and affordances use the sans face at 11–12px. */
 
+@scope (.sf-region, .sf-grid, .sf-grid-page) {
+	.sf-grid {
+		display: flex;
+		flex-direction: column;
+		height: 22rem;
+		min-width: 0;
+		min-height: 0;
+		font-family: var(--sans);
+	}
+	.sf-grid-page {
+		display: none;
+	}
+}
+
 /* ---------- ansi / rows: a mini terminal over the surface (transparent; ANSI colors are termview's --ansiN) */
 @scope (.sf-region, .sf-ansi, .sf-rows, .sf-term-clip, .sf-kv, .sf-table, .sf-tree, .sf-json) {
 	.sf-ansi,

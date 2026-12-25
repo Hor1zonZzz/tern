@@ -79,6 +79,8 @@ these pages describe is in [Styling Views](../styles/index.md).
 | `kv` | [Data](data.md#kv) | `kv` | none | An aligned key/value list |
 | `stats` | [Data](data.md#stats) | `stats` | none | A flat strip of stat tiles: label, value, sub line |
 | `table` | [Data](data.md#table) | `table` | none | A table with priority-hidden columns, sortable headers, selectable or multi-picked rows with a selection bar, and text, badge, button, sparkline and meter cells |
+| `grid` | [Data](data.md#grid) | `node` | `grid-page` data | A read-only native grid that requests data for the rows and columns in view |
+| `grid-page` | [Data](data.md#grid) | `node` | none | One page of cells supplied to a `grid`; not drawn on its own |
 | `tree` | [Data](data.md#tree) | `tree`, `parse.json_tree` | none | A disclosure tree |
 | `json` | [Data](data.md#json) | `node` | none | A JSON value as a foldable tree |
 | `badge` | [Data](data.md#badge) | `badge` | none | A pill chip |

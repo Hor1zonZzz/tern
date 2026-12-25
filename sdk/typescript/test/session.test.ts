@@ -595,6 +595,32 @@ describe('input', () => {
       await session.close();
    });
 
+   test('delivers both grid ranges and their source revision', async () => {
+      const { term, session } = await connected();
+      session.open();
+      term.event({
+         ev: 'range',
+         sf: 's1',
+         id: 'main.data',
+         from: 16,
+         to: 32,
+         colFrom: 0,
+         colTo: 8,
+         revision: 'r2',
+      });
+      const input = await session.next();
+      expect(input?.type === 'event' && input.event).toMatchObject({
+         ev: 'range',
+         id: 'main.data',
+         from: 16,
+         to: 32,
+         colFrom: 0,
+         colTo: 8,
+         revision: 'r2',
+      });
+      await session.close();
+   });
+
    test('an event for another surface or an unknown id is not taken', async () => {
       const { term, session } = await connected();
       const surface = session.open();

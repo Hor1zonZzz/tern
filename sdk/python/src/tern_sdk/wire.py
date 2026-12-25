@@ -31,8 +31,9 @@ TERMINAL_FEATURES: Final = (
 
 Kind: TypeAlias = Literal[
     "col", "row", "card", "section", "rule", "spacer", "text", "md", "code", "diff", "ansi",
-    "math", "image", "media", "web", "kv", "stats", "table", "tree", "json", "badge", "kbd", "icon", "spinner",
-    "shimmer", "elapsed", "progress", "rate", "list", "item", "tabs", "editor", "input", "button",
+    "math", "image", "media", "web", "kv", "stats", "table", "grid", "grid-page", "tree",
+    "json", "badge", "kbd", "icon", "spinner", "shimmer", "elapsed", "progress", "rate",
+    "list", "item", "tabs", "editor", "input", "button",
     "status", "seg", "overlay", "toast", "rows", "picker", "prefs", "tool", "checklist", "agent",
     "chart", "meter", "block", "effort", "select", "switch", "slider", "field", "otp", "buttons",
     "avatar", "avatars", "breadcrumb", "pager", "empty", "skeleton", "calendar", "date", "menu",
@@ -611,12 +612,17 @@ class ActivateEvent(Event):
 
 @dataclass(frozen=True, kw_only=True)
 class RangeEvent(Event):
-    """A windowed `picker` (`id`) asking for entries `from_` (inclusive) to
-    `to` (exclusive) of its list; `from` on the wire."""
+    """A picker or grid asking for rows in the half-open interval [`from_`, `to`).
+
+    Only a grid also gives the half-open column span and source revision.
+    """
 
     id: str | None
     from_: int | None
     to: int | None
+    col_from: int | None = None
+    col_to: int | None = None
+    revision: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -773,7 +779,15 @@ def decode_event(raw: dict[str, Json]) -> Event:
         case "activate":
             return ActivateEvent(**base, id=_str(raw, "id"), item=_item(raw, "item"), values=_obj(raw, "values"))
         case "range":
-            return RangeEvent(**base, id=_str(raw, "id"), from_=_int(raw, "from"), to=_int(raw, "to"))
+            return RangeEvent(
+                **base,
+                id=_str(raw, "id"),
+                from_=_int(raw, "from"),
+                to=_int(raw, "to"),
+                col_from=_int(raw, "colFrom"),
+                col_to=_int(raw, "colTo"),
+                revision=_str(raw, "revision"),
+            )
         case "action":
             return ActionEvent(
                 **base,

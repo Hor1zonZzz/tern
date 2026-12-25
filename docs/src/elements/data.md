@@ -14,6 +14,7 @@ live web page by address, and `attachment` for a file a message carries or a com
 | [`kv`](#kv) | `tern.ui.kv(items)` | An aligned key/value grid, or one inline `k v · k v` line |
 | [`stats`](#stats) | `tern.ui.stats(items)` | A flat strip of stat tiles: label, large value, sub line |
 | [`table`](#table) | `tern.ui.table(cols, rows)` | A column grid that hides low-priority columns when narrow; sortable headers; selectable or multi-picked rows with a selection bar; text, badge, button, sparkline and meter cells |
+| [`grid`](#grid) | `tern.ui.node("grid", props, pages)` | A native two-axis data grid that loads visible cells on demand |
 | [`tree`](#tree) | `tern.ui.tree(nodes)` | A disclosure tree with guides and turning chevrons |
 | [`json`](#json) | `tern.ui.node("json", { value = … })` | A JSON value as a foldable tree with one-line previews |
 | [`badge`](#badge) | `tern.ui.badge(text, tone)` | A tone-tinted pill |
@@ -34,8 +35,7 @@ below (`.sf-kv-k`, `.sf-tbl-c`, …) are Tern's structure: they are documented s
 inner and may change between versions. See [Styling views](../styles/index.md) for sheets and the cascade.
 
 Apart from `image`, which draws its children over the picture, and `carousel`, whose children are its slides, none of
-these kinds draws children: children of a `kv`, `stats`, `table`, `tree`, `json`, `badge`, `kbd`, `icon`, `avatar`,
-`avatars`, `media`, `web` or `attachment` are ignored.
+these kinds draws children. A `grid` reads its `grid-page` children as cell data; the other kinds ignore children.
 
 ## `kv`
 
@@ -711,6 +711,45 @@ The same in TSX (TypeScript SDK):
 <img class="tn-dark" loading="lazy" decoding="async" src="../figures/elements-data-table-sort-asc.dark.png" srcset="../figures/elements-data-table-sort-asc.dark.png 2x" alt="Two mono tables. A pod table sorted by CPU ascending, its arrow pointing up, with the api row selected; below it a branch table with an empty checkbox column, sorted by Branch ascending, its protected row dimmed, and no selection bar">
 <figcaption>Ascending sorts in a mono region; a <code>multi</code> table with nothing picked shows no bar.</figcaption>
 </figure>
+
+## `grid`
+
+Use `grid` for a large result set whose data lives in your program. It uses the same native scrolling and cell rendering as Tern’s database browser, but never edits or reorders the data itself. Use `table` for a small, self-contained view. Check for `grid` in the [`hello` reply’s `kinds`](../protocol/handshake.md#reply) before sending either `grid` or `grid-page`.
+
+| Prop | Meaning |
+| --- | --- |
+| `cols` | Ordered array of `{id, label, sort?}` columns. Give each column a stable string `id`. Set `sort` to `"asc"` or `"desc"` to show the order your program has applied. |
+| `rows` | Total row count in the current result. The grid can scroll to any row before its cells arrive. |
+| `revision` | String identifying the current result’s row order and column layout; defaults to `""`. Change it when a sort, filter or replacement changes what the indices mean. |
+| `actions.sort` | Optional action name to send when a header is clicked. The action’s `item` is the column `id`. Tern does not change order or indicators until the program responds. |
+
+The default viewport is `22rem` tall; a program stylesheet can give `.sf-grid` a different height. Both axes scroll inside that viewport.
+
+### Request and supply cells
+
+Tern emits `range` when it first lays out the grid or its page window changes, including on vertical scroll, horizontal scroll and resize:
+
+```json
+{"ev":"range","sf":"results","id":"data","revision":"current","from":0,"to":32,"colFrom":8,"colTo":13}
+```
+
+The row interval `[from, to)` and column interval `[colFrom, colTo)` are zero-based and half-open. They include overscan and are rounded to page boundaries (16 rows by 8 columns), then clipped to `rows` and `cols.length`. This is the current wanted window, not a command to refetch pages you already sent. In this example fetch pages at `(0, 8)` and `(16, 8)` if not already present or in flight. A picker’s `range` event has no column fields or revision.
+
+Send each page as a direct `grid-page` child using ordinary [`add`, `set` and `del` operations](../protocol/operations.md). Pages can arrive in any order, in separate frames or together. Each child has:
+
+- `row` and `col`: the page’s starting indices, multiples of 16 and 8 respectively.
+- `revision`: the revision of the request, or `""` when omitted. Pages of a different revision are ignored.
+- `cells`: a rectangular row-major array of strings, numbers, booleans or `null`. Supply the full page, except where the dataset ends. Missing pages show placeholders; `null` is a loaded cell.
+
+For example, for a result with three rows, thirteen columns, and `revision: "current"`, one frame can add its last five columns:
+
+```json
+["add","page-0-8","data",null,{"id":"page-0-8","k":"grid-page","p":{"row":0,"col":8,"revision":"current","cells":[["api",17,true,null,"us"],["web",32,true,1,"eu"],["jobs",5,false,0,"us"]]}}]
+```
+
+Keep at most one child per page origin and delete pages outside your bounded cache. When a later `range` includes an evicted page, supply it again. Keep each frame within the negotiated payload limit; shorten display strings if needed. If rows are appended without changing existing indices, update `rows` and replace any formerly partial last page when it grows.
+
+On a sort action or a filter change from an ordinary Surface input, run the query in your program. Set the grid’s `revision`, `rows` and column sort indicators to describe that result, and remove old page children. The grid returns to the first row and requests the new revision. Discard old results from any requests still in flight.
 
 ## `tree`
 

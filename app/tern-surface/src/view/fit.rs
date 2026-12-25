@@ -562,6 +562,7 @@ const fn has_fit(kind: Kind) -> bool {
 			| Kind::Rows
 			| Kind::Kv
 			| Kind::Table
+			| Kind::Grid
 			| Kind::Tree
 			| Kind::Json
 			| Kind::Md

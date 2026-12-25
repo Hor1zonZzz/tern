@@ -15,6 +15,8 @@ versions (`src/changelog.rs`).
 
 ### Added
 
+- **Surface data grid**: Programs can show large datasets in Tern’s native grid, load only the cells in view, and sort or filter at the source
+
 #### Plugins
 
 - Text in native UI can be struck through in its own color with the `strike` style

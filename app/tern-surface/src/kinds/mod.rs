@@ -51,6 +51,7 @@ pub mod el;
 pub mod empty;
 pub mod field;
 pub mod forms_phone;
+mod grid;
 pub mod json;
 pub mod layout;
 pub mod list;
@@ -114,6 +115,7 @@ pub fn children(node: &Node) -> Children {
 		Kind::Col | Kind::Row => Children::Slot,
 		// A picker's children are its preview.
 		Kind::Picker => Children::Slot,
+		Kind::Grid => Children::Own,
 		// A segment's children (a context `meter`) sit between its icon and text.
 		Kind::Seg => Children::Slot,
 		// An image's children are drawn over its picture.
@@ -197,6 +199,8 @@ pub fn render(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted, pass: Pass) {
 		Kind::Media => viewer::render(cx, node, m, pass),
 		Kind::Web => web::render(cx, node, m, pass),
 		Kind::Kv | Kind::Table | Kind::Tree | Kind::Json => data::render(cx, node, m, pass),
+		Kind::Grid => grid::render(cx, node, m),
+		Kind::GridPage => {},
 		Kind::Badge | Kind::Kbd | Kind::Icon => chips::render(cx, node, m, pass),
 		Kind::Button => button::render(cx, node, m, pass),
 		Kind::Stats => stats::render(cx, node, m, pass),
@@ -289,6 +293,7 @@ pub fn fit(cx: &mut Cx<'_>, node: &Node, m: &mut Mounted) {
 		Kind::Shell => shell::fit(cx, node, m),
 		Kind::Ansi | Kind::Rows => term::fit(cx, node, m),
 		Kind::Kv | Kind::Table | Kind::Tree | Kind::Json => data::fit(cx, node, m),
+		Kind::Grid => grid::fit(cx, node, m),
 		Kind::Md => md::fit(cx, node, m),
 		Kind::Doc => doc::fit(cx, node, m),
 		Kind::Editor | Kind::Input => editor::fit(cx, node, m),

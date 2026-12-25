@@ -34,6 +34,8 @@ export const KINDS = [
    'kv',
    'stats',
    'table',
+   'grid',
+   'grid-page',
    'tree',
    'json',
    'badge',
@@ -541,13 +543,19 @@ export interface ActivateEvent {
    readonly raw: JsonObject;
 }
 
-/** A windowed `picker` asks for entries `from` (inclusive) to `to` (exclusive) of its list. */
+/** A picker or grid asks for rows `from` (inclusive) to `to` (exclusive). */
 export interface RangeEvent {
    readonly ev: 'range';
    readonly sf: string;
    readonly id: string;
    readonly from: number;
    readonly to: number;
+   /** The first column asked for in a grid. */
+   readonly colFrom?: number;
+   /** The column after the last asked for in a grid. */
+   readonly colTo?: number;
+   /** The grid's source revision. */
+   readonly revision?: string;
    readonly raw: JsonObject;
 }
 
@@ -871,7 +879,14 @@ export function decodeEvent(raw: JsonObject): TspEvent {
          if (sf === undefined || id === undefined || from === undefined || to === undefined) {
             return unknown();
          }
-         return { ev, sf, id, from, to, raw };
+         return defined<RangeEvent>(
+            { ev, sf, id, from, to, raw },
+            {
+               colFrom: num(raw, 'colFrom'),
+               colTo: num(raw, 'colTo'),
+               revision: str(raw, 'revision'),
+            }
+         );
       }
       case 'action': {
          const act = str(raw, 'act');

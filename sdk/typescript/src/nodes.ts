@@ -41,7 +41,7 @@ export interface Handlers {
    readonly onToggle?: Handler<ToggleEvent>;
    readonly onSelect?: Handler<SelectEvent>;
    readonly onActivate?: Handler<ActivateEvent>;
-   /** Runs on a windowed `picker`'s `range` events. */
+   /** Runs when a windowed `picker` or `grid` requests a `range`. */
    readonly onRange?: Handler<RangeEvent>;
    readonly onChange?: Handler<ChangeEvent>;
    /** Runs on a `slider`'s `input` events while it is dragged; sets `input` to `true` unless given. */

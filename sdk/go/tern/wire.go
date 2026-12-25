@@ -42,6 +42,8 @@ const (
 	KindKV          = "kv"
 	KindStats       = "stats"
 	KindTable       = "table"
+	KindGrid        = "grid"
+	KindGridPage    = "grid-page"
 	KindTree        = "tree"
 	KindJSON        = "json"
 	KindBadge       = "badge"
@@ -108,7 +110,7 @@ const (
 // Kinds lists every node kind of the TSP vocabulary.
 var Kinds = []string{
 	KindCol, KindRow, KindCard, KindSection, KindRule, KindSpacer, KindText, KindMd, KindCode,
-	KindDiff, KindAnsi, KindRows, KindMath, KindKV, KindStats, KindTable, KindTree, KindJSON,
+	KindDiff, KindAnsi, KindRows, KindMath, KindKV, KindStats, KindTable, KindGrid, KindGridPage, KindTree, KindJSON,
 	KindBadge, KindKbd, KindIcon, KindImage, KindMedia, KindWeb, KindList, KindItem, KindTabs, KindPicker,
 	KindSpinner, KindShimmer, KindElapsed, KindRate, KindProgress, KindMeter, KindChart, KindEffort,
 	KindEditor, KindInput, KindButton, KindStatus, KindSeg, KindToast, KindOverlay, KindTool,

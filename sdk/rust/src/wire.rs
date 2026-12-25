@@ -61,6 +61,10 @@ pub mod kind {
 	pub const STATS: &str = "stats";
 	/// A table.
 	pub const TABLE: &str = "table";
+	/// A native data grid that loads visible cells on demand.
+	pub const GRID: &str = "grid";
+	/// One page of cells supplied to a native data grid.
+	pub const GRID_PAGE: &str = "grid-page";
 	/// A disclosure tree.
 	pub const TREE: &str = "tree";
 	/// A JSON value Tern draws as a foldable tree.
@@ -187,7 +191,7 @@ pub mod kind {
 	pub const EL: &str = "el";
 
 	/// Every kind of protocol version 1.
-	pub const ALL: [&str; 77] = [
+	pub const ALL: [&str; 79] = [
 		COL,
 		ROW,
 		CARD,
@@ -204,6 +208,8 @@ pub mod kind {
 		KV,
 		STATS,
 		TABLE,
+		GRID,
+		GRID_PAGE,
 		TREE,
 		JSON,
 		BADGE,
@@ -1206,17 +1212,24 @@ event_struct!(
 );
 
 event_struct!(
-	/// `range`: a windowed `picker` asks for entries `from` (inclusive) to `to`
-	/// (exclusive) of its list.
+	/// `range`: a picker or grid asks for rows `from` (inclusive) to `to` (exclusive).
 	Range {
 		/// The surface.
 		sf: Option<String>,
-		/// The picker.
+		/// The picker or grid.
 		id: String,
-		/// The first entry asked for.
+		/// The first row asked for.
 		from: u64,
-		/// The entry after the last asked for.
+		/// The row after the last asked for.
 		to: u64,
+		/// The first column asked for in a grid.
+		#[serde(rename = "colFrom")]
+		col_from: Option<u64>,
+		/// The column after the last asked for in a grid.
+		#[serde(rename = "colTo")]
+		col_to: Option<u64>,
+		/// The grid's source revision.
+		revision: Option<String>,
 	}
 );
 
@@ -1650,6 +1663,12 @@ mod tests {
 		assert!(matches!(
 			decode(json!({"ev": "range", "sf": "s1", "id": "main.p", "from": 1200, "to": 1236})),
 			Event::Range(r) if (r.id.as_str(), r.from, r.to) == ("main.p", 1200, 1236)
+		));
+		assert!(matches!(
+			decode(json!({
+				"ev": "range", "id": "g", "from": 16, "to": 32, "colFrom": 0, "colTo": 8, "revision": "r2"
+			})),
+			Event::Range(r) if (r.col_from, r.col_to, r.revision.as_deref()) == (Some(0), Some(8), Some("r2"))
 		));
 	}
 }
