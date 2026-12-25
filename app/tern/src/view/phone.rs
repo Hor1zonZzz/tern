@@ -1037,9 +1037,17 @@ fn sync_top(app: &mut Tern) {
 	let status = super::widgets::status(s);
 	let tab = s.tab();
 	let page = tab.and_then(|t| page_title(app, t.focus));
+	let mut deck = tab.map_or_default(|t| Deck::of(s, t));
+	// The front pane shows its own work. Keep other panes' activity
+	// and every alert, including alerts on the focused pane.
+	if let Some(front) = deck.cards.first_mut()
+		&& front.mark == Some(deck::Mark::Working)
+	{
+		front.mark = None;
+	}
 	let top = Top {
 		tab: tab.map(|t| t.id),
-		deck: tab.map_or_default(|t| Deck::of(s, t)),
+		deck,
 		title: tabbar::active_title(app).unwrap_or_else(|| s.current_space().name.clone()),
 		place: status.place,
 		run: status.running.filter(|_| status.busy),

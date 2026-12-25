@@ -1171,12 +1171,6 @@ html.tn-phone .tn-pane.agent .tv.touch .tv-step {
 }
 html.tn-phone {
 	.tv-bar.has.marked {
-		/* Show turn marks while scrubbing, not over the text at rest. */
-		&:not(.scrub) {
-			-stencil-rail-mark: transparent;
-			-stencil-rail-lit: transparent;
-			-stencil-rail-hover: transparent;
-		}
 		transition:
 			opacity 0.35s var(--ease),
 			right 0.2s var(--ease),

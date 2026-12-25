@@ -81,11 +81,6 @@
 			.tn-dk {
 				--dk: 26px;
 			}
-			/* The active pane already shows its work. Keep alerts, not a second activity light. */
-			.tn-dk-c[data-st='working']::after {
-				display: none;
-				animation: none;
-			}
 			&[hidden] {
 				display: none;
 			}
@@ -1790,7 +1785,6 @@
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 			.ps-tile {
 				height: 96px;
-				align-items: center;
 				padding: 10px 6px;
 				text-align: center;
 				> .ico {

@@ -539,14 +539,13 @@ fn actions(doc: &mut Document, prefs: kit::Prefs) -> NodeId {
 	rows
 }
 
-/// Host `snap`'s page.
-fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &HostSnapshot) {
-	let id = snap.id;
-	let item = Item::from_snapshot(snap);
-	let card = status(doc, prefs, &item);
-	if !snap.attached_here.is_empty() {
+/// Host `item`'s page.
+fn page(doc: &mut Document, prefs: kit::Prefs, model: &TernPrefsModel, item: &HostSnapshot) {
+	let id = item.id;
+	let card = status(doc, prefs, item, model.host_expanded);
+	if !item.attached_here.is_empty() {
 		let rows = section(doc, prefs, &stencil_i18n::tr!("prefs.host.also_attached_here"));
-		for (name, chain, since) in &snap.attached_here {
+		for (name, chain, since) in &item.attached_here {
 			let initial = name
 				.chars()
 				.next()
@@ -588,7 +587,7 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 		})
 		.mount(doc, rows);
 	#[cfg(desktop)]
-	if snap.update_offered.is_some() {
+	if item.update_offered.is_some() {
 		Row::new(stencil_i18n::tr!("prefs.host.update_tern"))
 			.icon(Icon::Download)
 			.on_click(move |doc| {
@@ -617,7 +616,7 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 				.mount(doc, rows);
 			anchor.set(row);
 		}
-		let (up, down) = (snap.can_move_up, snap.can_move_down);
+		let (up, down) = (item.can_move_up, item.can_move_down);
 		Row::new(stencil_i18n::tr!("prefs.host.move_up"))
 			.icon(Icon::ArrowUp)
 			.disabled(!up)
@@ -635,7 +634,7 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 			.icon(Icon::Bell)
 			.title(tr!("prefs.host.notify_when_unreachable", name = item.name.as_str()))
 			.key("notices")
-			.switch(!snap.quiet, move |doc, on| {
+			.switch(!item.quiet, move |doc, on| {
 				let addr = address.clone();
 				super::with_model(doc, prefs, |m| {
 					m.set_host_quiet(&addr, !on);
@@ -691,7 +690,7 @@ fn page(doc: &mut Document, prefs: kit::Prefs, _model: &TernPrefsModel, snap: &H
 /// Host and status, expandable connection details, the whole error
 /// (selectable) with Copy error, and what it is doing about it; returns its
 /// section's rows.
-fn status(doc: &mut Document, prefs: kit::Prefs, item: &Item) -> NodeId {
+fn status(doc: &mut Document, prefs: kit::Prefs, item: &HostSnapshot, expanded: bool) -> NodeId {
 	let (title, error, meta) = match &item.state {
 		HostState::Connected => (
 			tr!("prefs.host.connected"),
@@ -735,18 +734,18 @@ fn status(doc: &mut Document, prefs: kit::Prefs, item: &Item) -> NodeId {
 	doc.append(head, summary);
 	ui!(patch doc, summary =>
 		<div class="tn-hp-summary">
-			<div class="tn-hp-name">{item.name.clone()}</div>
+			<div class="tn-hp-name">{&item.name}</div>
 			<div class="tn-hp-st">{title}</div>
 		</div>
 	);
 	if details {
-		doc.set_attr(head, "aria-expanded", "false");
-		doc.on(head, EventKind::Click, |doc: &mut Document, ev| {
-			let open = doc
-				.attr(ev.current, "aria-expanded")
-				.and_then(|v| v.text())
-				.is_some_and(|v| v == "true");
-			doc.set_attr(ev.current, "aria-expanded", (!open).to_string());
+		doc.set_attr(head, "aria-expanded", expanded.to_string());
+		doc.on(head, EventKind::Click, move |doc: &mut Document, ev| {
+			let expanded = super::with_model(doc, prefs, |model| {
+				model.host_expanded = !model.host_expanded;
+				model.host_expanded
+			});
+			doc.set_attr(ev.current, "aria-expanded", expanded.to_string());
 		});
 		let chev = doc.create(Tag::Span);
 		doc.append(head, chev);
@@ -759,8 +758,8 @@ fn status(doc: &mut Document, prefs: kit::Prefs, item: &Item) -> NodeId {
 			doc.append(body, row);
 			ui!(patch doc, row =>
 				<div class="tn-hp-field">
-					<div class="tn-hp-key">{label.to_owned()}</div>
-					<div class="tn-hp-value">{value.to_owned()}</div>
+					<div class="tn-hp-key">{label}</div>
+					<div class="tn-hp-value">{value}</div>
 				</div>
 			);
 		};
@@ -849,9 +848,6 @@ fn start_countdown(
 	tick(doc, root);
 }
 
-#[derive(Clone, Copy)]
-struct HostCountdownTick;
-
 /// Stops the countdown (the page rebuilds or goes).
 pub(super) fn stop_countdown(doc: &mut Document, root: NodeId) {
 	let Some(c) = doc.state_mut::<Countdown>(root).map(std::mem::take) else {
@@ -882,17 +878,7 @@ fn tick(doc: &mut Document, root: NodeId) {
 		ms if ms > 0.0 => ms,
 		_ => 1000.0,
 	};
-	struct CountdownWired;
-	if doc.state::<CountdownWired>(text).is_none() {
-		doc.set_state(text, CountdownWired);
-		doc.on_action(text, move |doc: &mut Document, _: &HostCountdownTick| {
-			tick(doc, root);
-			true
-		});
-	}
-	let timer = doc.after_for(text, next, move |doc| {
-		doc.emit(text, HostCountdownTick);
-	});
+	let timer = doc.after_for(text, next, move |doc| tick(doc, root));
 	if let Some(c) = doc.state_mut::<Countdown>(root) {
 		c.timer = Some(timer);
 	}
@@ -921,6 +907,10 @@ fn confirm(
 		.skins(&[super::PHONE_SETTINGS_HOSTS]);
 	phone_sheet::open(app, spec, move |app, parts| {
 		let ui = &mut app.ui;
+		// Keep Cancel fixed and scroll the question with the action.
+		let title = ui.get_element_by_id("ps-title").expect("sheet title");
+		let titles = ui.parent(title).expect("sheet titles");
+		ui.append(parts.page, titles);
 		let group = phone_sheet::group(ui, parts.page, &action);
 		let f = Rc::clone(&f);
 		Row::new(action)
@@ -1194,6 +1184,14 @@ mod tests {
 			"the address {address:?} wraps in its card {card:?}"
 		);
 		assert!(card.h >= closed.h + address.h);
+		app.session.set_host_state(id, HostState::Connecting);
+		app.render();
+		app.ui.update(2400.0);
+		assert!(rects(&mut app, ".tn-hp-value")[0].h > 30.0, "details survive a link change");
+		app.session.set_host_state(id, HostState::Connected);
+		app.render();
+		app.ui.update(2500.0);
+		let head = app.ui.query_all(".tn-hp-head").unwrap()[0];
 		assert!(app.ui.click(head));
 		app.ui.update(2600.0);
 		assert_eq!(rects(&mut app, ".tn-hp-card")[0].h, closed.h);
@@ -1210,5 +1208,42 @@ mod tests {
 			rows.array_windows().all(|[a, b]| b.y >= a.max().y - 0.5),
 			"rows stack without overlap: {rows:?}"
 		);
+
+		assert!(app.ui.click(head));
+		prefs::clear_host(&mut app);
+		app.render();
+		prefs::push_host(&mut app.ui, app.prefs.kit, id);
+		app.drain_deferred();
+		app.render();
+		app.ui.update(3200.0);
+		assert_eq!(rects(&mut app, ".tn-hp-card")[0].h, closed.h, "a new visit starts closed");
+	}
+
+	#[test]
+	fn a_long_host_confirmation_scrolls_to_the_action_without_losing_cancel() {
+		let mut app = Tern::new(Session::new(Settings::default(), PathBuf::from("/tmp"), true));
+		app.ui.set_viewport(320.0, 568.0, 2.0);
+		crate::view::phone::Script::Phone(None)
+			.run(&mut app)
+			.expect("phone");
+		let id = app.session.stage_host("tester@build").expect("host");
+		app.session.rename_host(id, &"M".repeat(240));
+		app.render();
+		confirm_forget(&mut app, id);
+		phone_sheet::set_detent(&mut app, Detent::Large);
+		app.ui.update(1000.0);
+		app.ui.update(2000.0);
+		let ui = &mut app.ui;
+		let body = ui.query_all(".tn-hc .ps-body").unwrap()[0];
+		let action = ui.query_all(".tn-hc [data-key=confirm]").unwrap()[0];
+		let cancel = ui.get_element_by_id("ps-cancel").unwrap();
+		let before = ui.rect(cancel).raw();
+		let end = ui.max_scroll(body).y;
+		assert!(end > 0.0 && ui.rect(body).raw().h > 44.0);
+		ui.set_scroll(body, 0.0, end);
+		ui.update(2100.0);
+		assert_eq!(ui.rect(cancel).raw(), before);
+		let bottom = ui.rect(action).raw().max().y;
+		assert!(bottom <= ui.rect(body).raw().max().y + 1.0 && bottom > before.max().y);
 	}
 }

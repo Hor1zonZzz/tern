@@ -9,7 +9,7 @@
 			display: none;
 			animation: none;
 		}
-		.sf-row[data-role='omp.hud.job']:has(> [data-role='omp.hud.job.dot.queued']) [data-role='omp.hud.job.name'] {
+		[data-role='omp.hud.job.dot.queued'] + [data-role='omp.hud.job.name'] {
 			color: var(--t3);
 			font-style: italic;
 		}

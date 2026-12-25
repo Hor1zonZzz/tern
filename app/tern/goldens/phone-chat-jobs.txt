@@ -1,5 +1,4 @@
-# A working chat with multiple jobs. Their names, latest output and elapsed
-# times remain readable without activity dots around the folded composer.
+# Running jobs keep their timers, and queued names stay distinct without activity dots.
 size 390 844 3
 phone
 home-indicator 34

@@ -16,11 +16,11 @@ shot host-summary
 click ".tn-hp-head"
 wait 400
 shot host-details
-click ".tn-hp-head"
-wait 400
 click "[data-key=notices]"
 wait 400
 shot host-notices
+click ".tn-hp-head"
+wait 400
 click "[data-key=disconnect]"
 wait 600
 shot host-disconnect

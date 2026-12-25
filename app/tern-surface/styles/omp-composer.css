@@ -2878,9 +2878,6 @@
 			:is(.sf-mt-lbl, .sf-mt-total, .sf-mt-mark:not(.sf-act)) {
 				display: none;
 			}
-			.sf-mt-mark.sf-act > svg {
-				opacity: 0;
-			}
 		}
 	}
 	html.tn-phone [data-role='omp.composer.context'] .sf-mt-track {
