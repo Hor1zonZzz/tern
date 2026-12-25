@@ -19,6 +19,7 @@ versions (`src/changelog.rs`).
 
 - The keyboard toolbar keeps Control, Paste and Hide in reach. Swipe through shortcuts or tap the arrows to move the cursor.
 - In omp, the current turn and running tasks no longer repeat their status with dots. Hold the scroll bar to see turn marks.
+- While omp works, the task appears above the elapsed time and cost, so the numbers no longer crowd the task name.
 
 ### Fixed
 
