@@ -13,11 +13,23 @@ versions (`src/changelog.rs`).
 
 ## Unreleased
 
+### Changed
+
+#### iOS & Android
+
+- The keyboard toolbar keeps Control, Paste and Hide in reach. Swipe through shortcuts or tap the arrows to move the cursor.
+- In omp, the current turn and running tasks no longer repeat their status with dots. Hold the scroll bar to see turn marks.
+
 ### Fixed
 
 #### omp & agent chats
 
 - Clicking a web address in inline code copied it instead of opening it
+
+#### iOS & Android
+
+- The keyboard toolbar keeps Control, Paste and Hide in reach. Swipe through shortcuts or tap the arrows to move the cursor.
+- In omp, the current turn and running tasks no longer repeat their status with dots. Hold the scroll bar to see turn marks.
 
 ## 1.0.6
 

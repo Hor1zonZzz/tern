@@ -9,15 +9,11 @@
 //! the foot there too ([`place_row`]). The row scrolls horizontally when
 //! the selected caps don't fit.
 //!
-//! - By default: `esc tab ctrl alt ← ↓ ↑ →`, Paste, Enter and Hide keyboard.
-//!   The arrows edit a command line as well as moving in a full-screen program.
-//! - Swiping up on an arrow presses its page key, as Termux's row does: `←`
-//!   Home, `↓` Page Down, `↑` Page Up, `→` End, each named small in its cap's
-//!   corner ([`slide`]); with ctrl or alt held the key goes with them. The
-//!   Terminal Actions sheet presses them too ([`press_key`]).
-//! - At a prompt a dim History clock in `↑`'s corner says that holding it .4s
-//!   opens History ([`history`]); a full-screen program or a chat has no
-//!   History, and the clock fades out.
+//! - The default row pins Ctrl and Paste on the left, navigation and Hide on
+//!   the right. Switch the middle strip between shortcuts and arrows. Custom
+//!   layouts scroll as a single strip in the user's order.
+//! - Swipe up on the arrows for Home, Page Down, Page Up or End. Hold Up at a
+//!   prompt for History.
 //! - ctrl latches for the next key: caps cross-fade to the chords they make,
 //!   named (`^C stop`, `^D eof`, `^R search`, `^L clear`, `^Z suspend`, `^A
 //!   start`, `^E end`). Tapping one sends it; a letter the keyboard types goes
@@ -109,14 +105,14 @@ impl Face {
 
 /// Faces by [`RowKey`] identity.
 const ROW: [Face; RowKey::ALL.len()] = [
-	Face::press("esc", "phone.extrakeys.key_escape", Key::Escape),
-	Face::press("tab", "phone.extrakeys.key_tab", Key::Tab),
-	Face { label: "ctrl", name: "phone.extrakeys.key_control", does: Does::Ctrl },
-	Face { label: "alt", name: "phone.extrakeys.key_alt", does: Does::Alt },
-	Face::press("←", "phone.extrakeys.key_left", Key::Left),
-	Face::press("↓", "phone.extrakeys.key_down", Key::Down),
-	Face::press("↑", "phone.extrakeys.key_up", Key::Up),
-	Face::press("→", "phone.extrakeys.key_right", Key::Right),
+	Face::press("Esc", "phone.extrakeys.key_escape", Key::Escape),
+	Face::press("Tab", "phone.extrakeys.key_tab", Key::Tab),
+	Face { label: "Ctrl", name: "phone.extrakeys.key_control", does: Does::Ctrl },
+	Face { label: "Alt", name: "phone.extrakeys.key_alt", does: Does::Alt },
+	Face::press("", "phone.extrakeys.key_left", Key::Left),
+	Face::press("", "phone.extrakeys.key_down", Key::Down),
+	Face::press("", "phone.extrakeys.key_up", Key::Up),
+	Face::press("", "phone.extrakeys.key_right", Key::Right),
 	Face { label: "", name: "phone.term_actions.paste", does: Does::Paste },
 	Face::press("", "phone.extrakeys.key_enter", Key::Enter),
 	Face { label: "", name: "phone.extrakeys.hide_keyboard", does: Does::HideKeyboard },
@@ -134,16 +130,13 @@ const UP: usize = RowKey::Up as usize;
 /// arrow's page key presses (px): a third of a cap, past a tap's wobble.
 const SWIPE_PX: f32 = 16.0;
 
-/// What swiping up on a cap presses: its corner's name, its accessible
-/// name and the key.
+/// The key a swipe up presses, and its accessible name.
 #[derive(Clone, Copy, Debug)]
 struct Swipe {
-	/// What its corner shows.
-	label: &'static str,
 	/// Its accessible name.
-	name:  &'static str,
+	name: &'static str,
 	/// The key it presses.
-	key:   Key,
+	key:  Key,
 }
 
 /// Each cap's swipe up: the arrows' page keys, the same in every layer.
@@ -152,10 +145,10 @@ const SWIPES: [Option<Swipe>; ROW.len()] = [
 	None,
 	None,
 	None,
-	Some(Swipe { label: "home", name: "phone.term_actions.key_home", key: Key::Home }),
-	Some(Swipe { label: "pgdn", name: "phone.term_actions.key_pgdn", key: Key::PageDown }),
-	Some(Swipe { label: "pgup", name: "phone.term_actions.key_pgup", key: Key::PageUp }),
-	Some(Swipe { label: "end", name: "phone.term_actions.key_end", key: Key::End }),
+	Some(Swipe { name: "phone.term_actions.key_home", key: Key::Home }),
+	Some(Swipe { name: "phone.term_actions.key_pgdn", key: Key::PageDown }),
+	Some(Swipe { name: "phone.term_actions.key_pgup", key: Key::PageUp }),
+	Some(Swipe { name: "phone.term_actions.key_end", key: Key::End }),
 	None,
 	None,
 	None,
@@ -266,6 +259,11 @@ pub struct ExtraKeys {
 	card:    NodeId,
 	/// The built-in strip and its current left-to-right order.
 	main:    NodeId,
+	lead:    NodeId,
+	middle:  NodeId,
+	trail:   NodeId,
+	pad:     NodeId,
+	symbols: NodeId,
 	order:   Vec<RowKey>,
 	/// Caps by key identity.
 	caps:    [NodeId; ROW.len()],
@@ -310,19 +308,61 @@ pub fn mount(app: &mut Tern) {
 	let strip = ui!(retain ui, row =>
 		<div class="ek-mine" role="group" aria-label={tr!("phone.extrakeys.your_keys")} hidden/>
 	);
-	let main = ui.create(Tag::Div);
-	ui.add_class(main, "ek-main");
-	ui.append(row, main);
+	let main = ui!(retain ui, row => <div class="ek-main"/>);
+	let lead = ui!(retain ui, main => <div class="ek-side ek-lead"/>);
+	let middle = ui!(retain ui, main => <div class="ek-middle"/>);
+	let trail = ui!(retain ui, main => <div class="ek-side ek-trail"/>);
+	let directions = [RowKey::Left, RowKey::Down, RowKey::Up, RowKey::Right]
+		.map(key_name)
+		.join(", ");
+	let pad = ui!(retain ui, trail =>
+		<button class="ek-k ek-nav tp-press" aria-label={directions} aria-pressed="false"
+			on:click={|doc, _| super::defer(doc, |app| {
+				let extra = &app.phone_ui.softkeys.extra;
+				let arrows = !app.ui.has_class(extra.main, "ek-arrows");
+				show_arrows(&mut app.ui, extra, arrows);
+			})}><i:arrow-pad/></button>
+	);
+	let symbols = ui!(retain ui, middle => <div class="ek-symbols"/>);
+	for c in ['~', '|', '/', '-', '_', ':'] {
+		let key = ui.create(Tag::Button);
+		ui.append(symbols, key);
+		ui!(patch ui, key =>
+			<button class="ek-k tp-press" on:click={move |doc, _| super::defer(doc, move |app| {
+				let held = app.phone_ui.softkeys.extra.look.held;
+				let_go(app);
+				press(app, Key::Char(c), held);
+			})}>{c.to_string()}</button>
+		);
+	}
 	let mut caps = [row; ROW.len()];
 	let mut chords = [None; ROW.len()];
 	for (i, (cap, chord)) in caps.iter_mut().zip(&mut chords).enumerate() {
-		(*cap, *chord) = mount_cap(ui, main, i);
+		(*cap, *chord) = mount_cap(ui, middle, i);
 	}
 	ui.on_capture_event(body, EventKind::KeyDown, held_key);
-	app.phone_ui.softkeys.extra =
-		ExtraKeys { row, card, main, caps, chords, strip, ..ExtraKeys::default() };
+	app.phone_ui.softkeys.extra = ExtraKeys {
+		row,
+		card,
+		main,
+		lead,
+		middle,
+		trail,
+		pad,
+		symbols,
+		caps,
+		chords,
+		strip,
+		..ExtraKeys::default()
+	};
 	sync_order(app);
 	paint(app);
+}
+
+fn show_arrows(ui: &mut Document, extra: &ExtraKeys, arrows: bool) {
+	ui.toggle_class(extra.main, "ek-arrows", arrows);
+	ui.set_attr(extra.pad, "aria-pressed", arrows.to_string());
+	ui.set_scroll(extra.middle, 0.0, 0.0);
 }
 
 /// Move existing caps so gestures and modifier layers travel with each key.
@@ -333,7 +373,9 @@ fn sync_order(app: &mut Tern) {
 		return;
 	}
 	extra.order.clone_from(order);
-	app.ui.set_scroll(extra.main, 0.0, 0.0);
+	let grouped = order.as_slice() == RowKey::ALL;
+	app.ui.toggle_class(extra.main, "ek-grouped", grouped);
+	show_arrows(&mut app.ui, extra, false);
 	extra.look.held = Held::default();
 	extra.look.locked = false;
 	for key in RowKey::ALL {
@@ -341,11 +383,17 @@ fn sync_order(app: &mut Tern) {
 			.set_attr(extra.caps[key as usize], "hidden", !order.contains(&key));
 	}
 	for &key in order {
-		app.ui.append(extra.main, extra.caps[key as usize]);
+		let parent = match key {
+			RowKey::Ctrl | RowKey::Paste if grouped => extra.lead,
+			RowKey::HideKeyboard if grouped => extra.trail,
+			_ => extra.middle,
+		};
+		app.ui.append(parent, extra.caps[key as usize]);
 	}
+	app.ui.append(extra.middle, extra.symbols);
 }
 
-/// Mounts cap `i` into `row`: its face, its chord, `↑`'s History glyph,
+/// Mounts cap `i` into `row`: its face, its chord,
 /// and its press and hold. Returns the cap and its chord's letter and name,
 /// which [`paint`] sets for a terminal or a chat.
 fn mount_cap(ui: &mut Document, row: NodeId, i: usize) -> (NodeId, Option<(NodeId, NodeId)>) {
@@ -421,19 +469,19 @@ fn mount_cap(ui: &mut Document, row: NodeId, i: usize) -> (NodeId, Option<(NodeI
 		stencil_kit::decorative_icon(ui, icon, label);
 		return (cap, None);
 	}
-	ui!(patch ui, label =>
-		<span class="ek-l"><span class="ek-f">{face.label}</span></span>
-	);
-	if let Some(swipe) = SWIPES[i] {
-		let hint = ui.create(Tag::Span);
-		ui.append(label, hint);
-		ui!(patch ui, hint => <span class="ek-s" aria-hidden="true">{swipe.label}</span>);
-	}
-	if i == UP {
-		let mark = ui.create(Tag::Span);
-		ui.append(label, mark);
-		ui!(patch ui, mark => <span class="ek-g" aria-hidden="true"/>);
-		stencil_kit::decorative_icon(ui, Icon::History, mark);
+	ui.add_class(label, "ek-l");
+	let arrow = match face.does {
+		Does::Press(Key::Left) => Some(Icon::ArrowLeft),
+		Does::Press(Key::Down) => Some(Icon::ArrowDown),
+		Does::Press(Key::Up) => Some(Icon::ArrowUp),
+		Does::Press(Key::Right) => Some(Icon::ArrowRight),
+		_ => None,
+	};
+	if let Some(icon) = arrow {
+		ui.add_class(cap, "ek-arrow");
+		stencil_kit::decorative_icon(ui, icon, label);
+	} else {
+		ui.set_text(label, face.label);
 	}
 	let chord = CHORDS[i].map(|chord| {
 		let (mut letter, mut name) = (NodeId::default(), NodeId::default());
@@ -478,7 +526,8 @@ pub fn sync(app: &mut Tern, typing: bool, chat: bool) {
 		app.ui.toggle_class(panel, "ph-keys", shown);
 		if !shown {
 			app.ui
-				.take_state::<Finger>(app.phone_ui.softkeys.extra.main);
+				.take_state::<Finger>(app.phone_ui.softkeys.extra.middle);
+			show_arrows(&mut app.ui, &app.phone_ui.softkeys.extra, false);
 			cancel_hold(app);
 			let look = &mut app.phone_ui.softkeys.extra.look;
 			look.held = Held::default();
@@ -743,7 +792,8 @@ fn held_long(app: &mut Tern) {
 	}
 	app.ui.deny_click();
 	app.phone_ui.softkeys.extra.hold = Hold::Spent;
-	app.ui.take_state::<Finger>(app.phone_ui.softkeys.extra.row);
+	app.ui
+		.take_state::<Finger>(app.phone_ui.softkeys.extra.middle);
 	touch::haptic(app, Haptic::Light);
 	history(app);
 }
@@ -801,7 +851,6 @@ fn paint(app: &mut Tern) {
 	let (row, caps, chords) = (extra.row, extra.caps, extra.chords);
 	app.phone_ui.softkeys.extra.painted = Some(look);
 	let ui = &mut app.ui;
-	ui.toggle_class(row, "ek-full", look.full || look.chat);
 	ui.toggle_class(row, "ek-chords", look.held.ctrl);
 	if chat_changed {
 		let aria = if look.chat {
@@ -1008,7 +1057,7 @@ mod tests {
 		app.render();
 		let keys = app
 			.ui
-			.query_all(".ek-main > .ek-k:not([hidden])")
+			.query_all(".ek-middle > .ek-k:not([hidden])")
 			.expect("caps");
 		let [paste, hide] = keys[..] else {
 			panic!("expected only two keys");
@@ -1048,6 +1097,17 @@ mod tests {
 		super::super::softkeys::resume(&mut app, true);
 		app.render();
 		assert_eq!(state(&app)["layer"], "prompt");
+		let pad = app.phone_ui.softkeys.extra.pad;
+		assert!(app.ui.click(pad));
+		app.drain_deferred();
+		app.ui.update(500.0);
+		for i in 4..8 {
+			let rect = app.ui.rect(app.phone_ui.softkeys.extra.caps[i]).raw();
+			assert!(
+				rect.w >= 44.0 && rect.h >= 44.0 && rect.x >= 0.0 && rect.max().x <= 390.0,
+				"arrow target: {rect:?}"
+			);
+		}
 
 		let seen = Rc::new(RefCell::new(Vec::new()));
 		let log = Rc::clone(&seen);
@@ -1205,7 +1265,6 @@ mod tests {
 
 		assert!(app.phone_ui.softkeys.extra.shown, "the row rides the keyboard in a chat");
 		assert_eq!(state(&app)["layer"], "chat");
-		assert!(app.ui.has_class(app.phone_ui.softkeys.extra.row, "ek-full"), "no History glyph");
 		let chat = app.phone_ui.softkeys.extra.look;
 		assert!((0..8).all(|i| !history_on(chat, i)), "no History");
 		let latched = Look { held: Held { ctrl: true, alt: false }, ..chat };
