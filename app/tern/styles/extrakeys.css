@@ -33,7 +33,7 @@
 		.ek-main,
 		.ek-mine {
 			width: 100%;
-			max-width: 600px;
+			max-width: 760px;
 			height: 44px;
 			gap: 6px;
 			&[hidden] {
@@ -43,8 +43,6 @@
 		.ek-side,
 		.ek-middle,
 		.ek-mine {
-			background: var(--fill-2);
-			border-radius: 18px;
 			overflow: hidden;
 		}
 		.ek-middle,
@@ -58,14 +56,36 @@
 			display: flex;
 			flex: 1;
 		}
-		.ek-grouped:not(.ek-arrows) .ek-middle {
-			mask-image: linear-gradient(
-				to right,
-				transparent,
-				#000 12px,
-				#000 calc(100% - 12px),
-				transparent
-			);
+		.ek-k.ek-nav {
+			display: none;
+		}
+		.ek-grouped .ek-middle > .ek-k {
+			flex-grow: 1;
+		}
+		@media (max-width: 771px) {
+			.ek-symbols {
+				display: none;
+			}
+		}
+		/* Eleven 44px keys plus gaps and padding fit at 508px; six more symbols fit at 772px. */
+		@media (max-width: 507px) {
+			.ek-k.ek-nav,
+			.ek-symbols {
+				display: flex;
+			}
+			.ek-grouped:not(.ek-arrows) .ek-middle {
+				mask-image: linear-gradient(
+					to right,
+					transparent,
+					#000 12px,
+					#000 calc(100% - 12px),
+					transparent
+				);
+			}
+			.ek-grouped:not(.ek-arrows) .ek-arrow,
+			.ek-grouped.ek-arrows .ek-middle > :not(.ek-arrow) {
+				display: none;
+			}
 		}
 		.ek-k {
 			position: relative;
@@ -95,13 +115,10 @@
 				background-color: var(--accent-tint-strong);
 			}
 		}
-		.ek-main:not(.ek-grouped) :is(.ek-side, .ek-symbols),
-		.ek-grouped:not(.ek-arrows) .ek-arrow,
-		.ek-grouped.ek-arrows .ek-middle > :not(.ek-arrow) {
+		.ek-main:not(.ek-grouped) :is(.ek-side, .ek-symbols) {
 			display: none;
 		}
-		.ek-main:not(.ek-grouped) .ek-middle > .ek-k,
-		.ek-grouped.ek-arrows .ek-arrow {
+		.ek-main:not(.ek-grouped) .ek-middle > .ek-k {
 			flex-grow: 1;
 		}
 		.ek-symbols .ek-k {
@@ -170,16 +187,19 @@
 		.ek-ctl.ek-locked .ek-lock {
 			opacity: 1;
 		}
-		/* Leave four 44pt arrows even on a 320pt phone. */
+		/* Eight targets share the width minus 8px of padding. */
 		@media (max-width: 375px) {
 			#tn-ph-keys {
 				padding-inline: 4px;
 			}
-			.ek-main.ek-arrows {
-				gap: 2px;
-				.ek-lead > :not(.ek-ctl) {
-					display: none;
-				}
+			.ek-main.ek-grouped {
+				gap: 0;
+			}
+			.ek-main.ek-grouped .ek-side .ek-k,
+			.ek-main.ek-grouped .ek-arrow {
+				width: calc(12.5vw - 1px);
+				flex-basis: auto;
+				max-width: 44px;
 			}
 		}
 	}

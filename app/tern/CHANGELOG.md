@@ -17,7 +17,7 @@ versions (`src/changelog.rs`).
 
 #### iOS & Android
 
-- The keyboard toolbar keeps Control, Paste and Hide in reach. Swipe through shortcuts or tap the arrows to move the cursor.
+- The keyboard toolbar keeps Control, Paste and Hide in reach. Switch to arrow keys on narrow screens, or use them directly on wider screens.
 - In omp, hold the scroll bar to show and scrub through turns. Activity dots no longer repeat the current pane’s status.
 - While omp works, elapsed time and usage appear together below the task name.
 
@@ -29,7 +29,7 @@ versions (`src/changelog.rs`).
 
 #### iOS & Android
 
-- The keyboard toolbar keeps Control, Paste and Hide in reach. Swipe through shortcuts or tap the arrows to move the cursor.
+- The keyboard toolbar keeps Control, Paste and Hide in reach. Switch to arrow keys on narrow screens, or use them directly on wider screens.
 - In omp, hold the scroll bar to show and scrub through turns. Activity dots no longer repeat the current pane’s status.
 - While omp works, elapsed time and usage appear together below the task name.
 

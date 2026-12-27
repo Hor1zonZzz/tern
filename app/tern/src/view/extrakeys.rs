@@ -10,8 +10,8 @@
 //! the selected caps don't fit.
 //!
 //! - The default row pins Ctrl and Paste on the left, navigation and Hide on
-//!   the right. Switch the middle strip between shortcuts and arrows. Custom
-//!   layouts scroll as a single strip in the user's order.
+//!   the right. Only compact widths switch the middle strip between shortcuts
+//!   and arrows. Custom layouts scroll as a single strip in the user's order.
 //! - Swipe up on the arrows for Home, Page Down, Page Up or End. Hold Up at a
 //!   prompt for History.
 //! - ctrl latches for the next key: caps cross-fade to the chords they make,
@@ -313,16 +313,13 @@ pub fn mount(app: &mut Tern) {
 	let lead = ui!(retain ui, main => <div class="ek-side ek-lead"/>);
 	let middle = ui!(retain ui, main => <div class="ek-middle"/>);
 	let trail = ui!(retain ui, main => <div class="ek-side ek-trail"/>);
-	let directions = [RowKey::Left, RowKey::Down, RowKey::Up, RowKey::Right]
-		.map(key_name)
-		.join(", ");
 	let pad = ui!(retain ui, trail =>
-		<button class="ek-k ek-nav tp-press" aria-label={directions} aria-pressed="false"
+		<button class="ek-k ek-nav tp-press" aria-label={tr!("phone.extrakeys.arrow_keys")} aria-pressed="false"
 			on:click={|doc, _| super::defer(doc, |app| {
 				let extra = &app.phone_ui.softkeys.extra;
 				let arrows = !app.ui.has_class(extra.main, "ek-arrows");
 				show_arrows(&mut app.ui, extra, arrows);
-			})}><i:arrow-pad/></button>
+			})}><i:move/></button>
 	);
 	let symbols = ui!(retain ui, middle => <div class="ek-symbols"/>);
 	for c in ['~', '|', '/', '-', '_', ':'] {
